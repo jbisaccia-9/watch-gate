@@ -31,7 +31,8 @@ live gate       Claude Opus 5.5, 110 recorded conversations, replayed in CI: LIV
   4 runs where the model sent something the bridge had to refuse
 
 kql backtest    10/10 detections fire on exactly their planted rows, on a real Kusto engine
-  8/8 deliberately broken queries caught · found 2 real silent-failure bugs (fixed)
+  9/9 deliberately broken queries caught · found 2 real silent-failure bugs (fixed)
+real tenant     3/3 planted detections fire on real logs · found 3 more bugs (fixed)
 ```
 
 ![One CRITICAL alert end to end: the card, the assistant's bridge calls (two refused), and a person's single-use Acknowledge press](docs/img/alert-flow.png)
@@ -308,7 +309,7 @@ Three layers, kept honest about which is which:
    identity, an hour too late, the approved reader, a busy identity at its
    normal volume. The query has to return exactly the planted identities.
    A missed positive fails, and so does an extra hit. To prove the backtest
-   can fail, CI also runs it on eight deliberately broken queries (a
+   can fail, CI also runs it on nine deliberately broken queries (a
    threshold nudged, the approved-reader exclusion removed, an
    own-baseline multiplier dropped...) and every one must be caught.
 
@@ -325,17 +326,32 @@ Three layers, kept honest about which is which:
      all. It now starts from the list of tables that should be reporting.
 
 3. **Against a real tenant: does real data look like the fixtures?** The
-   emulator runs the real engine, but the rows are mine. It can't confirm
-   values only a live tenant shows, such as the exact AI-alert type strings
-   or agent audit action types. `scripts/sandbox_backtest.sh` runs each
-   query against a sandbox Log Analytics workspace or Defender advanced
-   hunting and writes row counts (never rows) to `kql/BACKTEST.md`.
-   `scripts/sandbox_activity.sh` first makes real activity for three
-   detections (failed sign-ins, an owner added, a write on the monitor's
-   resource group), and `scripts/sandbox_teardown.sh` removes it. Both stop
-   unless you're signed in to the tenant you named as the sandbox. Short
-   look-back filters are widened for this run only, because real logs can
-   take 5-15 minutes to arrive. **This hasn't been run yet.**
+   emulator runs the real engine, but the rows are mine.
+   `scripts/sandbox_activity.sh` makes real activity in a personal sandbox
+   tenant (failed sign-ins, an owner added to a test identity, a write on
+   the monitor's resource group), `scripts/sandbox_backtest.sh` runs every
+   query against Log Analytics or Defender advanced hunting, and
+   `scripts/sandbox_teardown.sh` removes the test identities. Both scripts
+   stop unless you're signed in to the tenant you named as the sandbox.
+   Short look-back filters are widened for this run only, because real
+   logs can take 5-15 minutes to arrive. Results (row counts only) are in
+   [`kql/BACKTEST.md`](kql/BACKTEST.md): all three planted detections fired.
+
+   Real data found three more bugs the emulator couldn't:
+   - **`liveness` didn't run at all.** `union withsource = TableName *`
+     fails in a real workspace, because another table already has a
+     `TableName` column. It now unions the five monitored tables by name.
+   - **`privilege_change` alerted on refused attempts.** Entra logs a
+     refused change (here: adding an owner who already was one) under the
+     same operation name, with `Result == "failure"`. It now counts only
+     successful changes, and the emulator fixtures include a refused one.
+   - **Sentinel watchlists can't be uploaded with a `SearchKey` column**;
+     Sentinel creates it from the key column you choose. The queries were
+     already right; the setup script was wrong.
+
+   Not covered on a real tenant: the three advanced-hunting queries (they
+   need a Defender XDR license) and the AI-alert queries (they need Defender
+   for AI). Those are covered by the emulator backtest only.
 
 ## Engineering practices
 
@@ -411,9 +427,10 @@ Three layers, kept honest about which is which:
   the assistant boundary, all tested.
 - **Isn't:** a one-click deployment. There are no Bicep/ARM templates for the
   workspace or the bot. The KQL is parsed, schema-checked and backtested on
-  a real Kusto engine in CI, but against synthetic rows, not a live tenant
-  (see above). Some values, such as the exact AI-alert type strings and
-  agent audit action types, can only be confirmed in a real tenant.
+  a real Kusto engine in CI, and the Sentinel queries have been run on a
+  real sandbox tenant. The hunting and AI-alert queries haven't, so values
+  like the exact AI-alert type strings and agent audit action types are
+  still unconfirmed.
 - **Data:** every identity, tenant, place and event is synthetic. Ids are
   `uuid5` hashes of readable fake names; emails use `example.org`.
 

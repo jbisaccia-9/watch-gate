@@ -2,8 +2,12 @@
 // Is the monitoring still working? Quiet tables -> LOW; ingestion >= 80% of cap -> HIGH.
 let monitored = dynamic(["AADServicePrincipalSignInLogs", "AADManagedIdentitySignInLogs", "AuditLogs",
                          "AzureActivity", "SecurityAlert"]);
-let seen = union withsource = TableName *
-    | where TimeGenerated > ago(2d) and TableName in (monitored)
+// Union the monitored tables by name, not `*`: in a real workspace another table already
+// has a TableName column, and `union withsource = TableName *` fails (found on a real
+// tenant). isfuzzy keeps going if one of them has never received data.
+let seen = union isfuzzy=true withsource = TableName
+        AADServicePrincipalSignInLogs, AADManagedIdentitySignInLogs, AuditLogs, AzureActivity, SecurityAlert
+    | where TimeGenerated > ago(2d)
     | summarize LastRow = max(TimeGenerated) by TableName;
 // Start from the list, not from the data: a table silent for more than 2 days (or that
 // never sent anything) has no rows to summarize, and would otherwise vanish from the

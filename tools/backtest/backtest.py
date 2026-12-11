@@ -141,15 +141,17 @@ CASES = [
 
     Case("privilege_change.kql",
          {"AuditLogs": [
-              P(TimeGenerated="ago(3m)", OperationName=S("Add service principal credentials"),
+              P(Result=S("success"), TimeGenerated="ago(3m)", OperationName=S("Add service principal credentials"),
                 TargetResources=dyn([{"id": AI_B, "type": "ServicePrincipal"}]), InitiatedBy=dyn({"user": {"id": HUMAN}})),
-              P(TimeGenerated="ago(5m)", OperationName=S("Add owner to application"),
+              P(Result=S("success"), TimeGenerated="ago(5m)", OperationName=S("Add owner to application"),
                 TargetResources=dyn([{"id": AI_C}]), InitiatedBy=dyn({"app": {"servicePrincipalId": OTHER_SP}})),
-              P(TimeGenerated="ago(3m)", OperationName=S("Add service principal credentials"),            # not AI
+              P(Result=S("success"), TimeGenerated="ago(3m)", OperationName=S("Add service principal credentials"),            # not AI
                 TargetResources=dyn([{"id": OTHER_SP}]), InitiatedBy=dyn({"user": {"id": HUMAN}})),
-              P(TimeGenerated="ago(3m)", OperationName=S("Update user"),                                  # not watched
+              P(Result=S("success"), TimeGenerated="ago(3m)", OperationName=S("Update user"),                                  # not watched
                 TargetResources=dyn([{"id": AI_A}]), InitiatedBy=dyn({"user": {"id": HUMAN}})),
-              P(TimeGenerated="ago(30m)", OperationName=S("Consent to application"),                      # too old
+              P(Result=S("failure"), TimeGenerated="ago(2m)", OperationName=S("Add owner to service principal"),   # refused
+                TargetResources=dyn([{"id": AI_D}]), InitiatedBy=dyn({"user": {"id": HUMAN}})),
+              P(Result=S("success"), TimeGenerated="ago(30m)", OperationName=S("Consent to application"),                      # too old
                 TargetResources=dyn([{"id": AI_A}]), InitiatedBy=dyn({"user": {"id": HUMAN}}))]},
          by("ObjectId"), {AI_B, AI_C},
          [("the actor is a person's id, or an app's service principal id",
@@ -394,6 +396,7 @@ MUTANTS = [
      "own-baseline multiplier dropped"),
     ("tampering.kql", "ResourceGroup =~", "ResourceGroup ==", "resource group match became case-sensitive"),
     ("watchlist_refresh.kql", "kind=leftanti", "kind=leftouter", "known identities re-added"),
+    ("privilege_change.kql", ' and Result == "success"', "", "refused attempts reported as changes"),
 ]
 
 def run_mutants() -> int:

@@ -52,14 +52,16 @@ read -r APP_B SP_B < <(make_identity b)
 read -r APP_C SP_C < <(make_identity c)
 echo "test identities ready: wg-test-agent-a/b/c"
 
-# 2. The Sentinel watchlist 'ai_identities' (SearchKey = service principal object id).
+# 2. The Sentinel watchlist 'ai_identities'. Upload ObjectId,Name and name ObjectId as the
+#    search key: Sentinel then exposes it as SearchKey itself, and refuses an uploaded
+#    column called SearchKey (learned on the first real run).
 wl_url="https://management.azure.com/subscriptions/$sub/resourceGroups/$RG/providers/Microsoft.OperationalInsights/workspaces/$WORKSPACE_NAME/providers/Microsoft.SecurityInsights/watchlists/ai_identities?api-version=2023-02-01"
 body=$($PY - "$SP_A" "$SP_B" "$SP_C" <<'EOF'
 import json, sys
-rows = ["SearchKey,ObjectId,Name"] + [f"{i},{i},wg-test-agent-{n}" for i, n in zip(sys.argv[1:], "abc")]
+rows = ["ObjectId,Name"] + [f"{i},wg-test-agent-{n}" for i, n in zip(sys.argv[1:], "abc")]
 print(json.dumps({"properties": {
     "displayName": "ai_identities", "provider": "watch-gate sandbox", "source": "Local file",
-    "itemsSearchKey": "SearchKey", "contentType": "text/csv", "numberOfLinesToSkip": 0,
+    "itemsSearchKey": "ObjectId", "contentType": "text/csv", "numberOfLinesToSkip": 0,
     "rawContent": "\n".join(rows) + "\n"}}))
 EOF
 )

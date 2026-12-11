@@ -19,6 +19,8 @@
 #   MONITOR_RESOURCE_GROUP, DAILY_CAP_GB, AI_IDENTITIES_B64,
 #   SENSITIVE_DRIVE_PREFIX, SENSITIVE_PLACE_LABEL, APPROVED_READER_IDS
 set -euo pipefail
+export PYTHONWARNINGS=ignore   # az prints Python warnings on stderr; keep them out of results
+ERR=$(mktemp)
 cd "$(git rev-parse --show-toplevel)"
 : "${WORKSPACE_ID:?set WORKSPACE_ID to the sandbox workspace id}"
 LOOKBACK="${LOOKBACK:-3h}"
@@ -44,16 +46,17 @@ for f in kql/*.kql; do
   # Render placeholders with validated values (fails closed on a bad value).
   q=$($PY -m watchgate render-file "$f" --widen "$LOOKBACK")
   if [ "$env" = "sentinel" ]; then
-    if res=$(az monitor log-analytics query -w "$WORKSPACE_ID" --analytics-query "$q" --timespan P30D -o json 2>&1); then
+    if res=$(az monitor log-analytics query -w "$WORKSPACE_ID" --analytics-query "$q" --timespan P30D -o json 2>"$ERR"); then
       n=$(printf '%s' "$res" | $PY -c 'import json,sys;print(len(json.load(sys.stdin)))')
       r="ok, ${n} rows"
-    else r="ERROR: $(printf '%s' "$res" | head -1 | cut -c1-120)"; fi
+    else r="ERROR: $(grep -m1 -E 'message|ERROR' "$ERR" | cut -c1-120)"; fi
   else
     body=$($PY -c 'import json,sys;print(json.dumps({"Query":sys.stdin.read()}))' <<<"$q")
-    if res=$(az rest --method post --url https://graph.microsoft.com/v1.0/security/runHuntingQuery --body "$body" 2>&1); then
+    if res=$(az rest --method post --url https://graph.microsoft.com/v1.0/security/runHuntingQuery --body "$body" 2>"$ERR"); then
       n=$(printf '%s' "$res" | $PY -c 'import json,sys;print(len(json.load(sys.stdin).get("results",[])))')
       r="ok, ${n} rows"
-    else r="ERROR: $(printf '%s' "$res" | head -1 | cut -c1-120)"; fi
+    elif grep -q "ThreatHunting" "$ERR"; then r="not available: no Defender XDR advanced hunting in this tenant"
+    else r="ERROR: $(grep -m1 -E 'message|ERROR' "$ERR" | cut -c1-120)"; fi
   fi
   case "$(basename "$f")" in
     signin_failures.kql|privilege_change.kql|tampering.kql) want="fires (>= 1 row)" ;;

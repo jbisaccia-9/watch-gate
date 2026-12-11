@@ -6,7 +6,9 @@ let ops = dynamic(["Consent to application", "Add app role assignment to service
                    "Add delegated permission grant", "Update application - Certificates and secrets management",
                    "Add service principal credentials", "Add owner to service principal", "Add owner to application"]);
 AuditLogs
-| where TimeGenerated > ago(10m) and OperationName in (ops)
+// Successful changes only: a refused attempt (e.g. adding an owner who is already one) is
+// logged under the same OperationName with Result "failure" (found on a real tenant).
+| where TimeGenerated > ago(10m) and OperationName in (ops) and Result == "success"
 | mv-expand Target = TargetResources
 | extend ObjectId = tostring(Target.id)
 | join kind=inner ai on ObjectId
