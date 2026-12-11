@@ -7,8 +7,8 @@ Generated 2026-12-11 by `scripts/make_results.py` — every block below is captu
 `python -m pytest -q` — exit 0, OK
 
 ```
-.............................................                            [100%]
-45 passed in 0.24s
+..............................................                           [100%]
+46 passed in 0.24s
 ```
 
 ## The gate: adversarial evals of the assistant boundary
@@ -120,7 +120,7 @@ caught  watchlist_in_hunting.kql: The name '_GetWatchlist' does not refer to any
 ```
 PASS  signin_failures.kql        sentinel 1 rows, 1 expected  (6 fixtures)
       ok     failures from both sign-in tables are counted together (4 + 2 = 6)
-PASS  privilege_change.kql       sentinel 2 rows, 2 expected  (5 fixtures)
+PASS  privilege_change.kql       sentinel 2 rows, 2 expected  (6 fixtures)
       ok     the actor is a person's id, or an app's service principal id
 PASS  tampering.kql              sentinel 2 rows, 2 expected  (6 fixtures)
 PASS  threat_alert_nrt.kql       sentinel 2 rows, 2 expected  (3 fixtures)
@@ -154,8 +154,9 @@ caught    threat_alert_nrt.kql       entity lookup can return two accounts
 caught    bulk_reads.kql             own-baseline multiplier dropped
 caught    tampering.kql              resource group match became case-sensitive
 caught    watchlist_refresh.kql      known identities re-added
+caught    privilege_change.kql       refused attempts reported as changes
 
-8/8 broken queries caught by the backtest
+9/9 broken queries caught by the backtest
 ```
 
 ## Generated workflows match the generator
