@@ -1,3 +1,4 @@
+// env: hunting
 // Advanced hunting: a low-code agent gained a tool, action or connector. HIGH.
 // Read where it lives (CloudAppEvents) instead of ingesting the whole audit stream.
 // Returns: incident id seed, title.

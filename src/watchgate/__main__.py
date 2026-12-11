@@ -4,6 +4,9 @@ demo      run the synthetic day end to end: events -> incidents -> alerts -> ass
 gate      run the adversarial eval gate (exit 1 on any failure)
 drift     fail if committed workflows/ differ from the generator + KQL
 generate  rewrite workflows/ from the generator
+live --mode cache        replay the recorded live-model run through a fresh bridge (no key)
+live --mode live [--record]   run the live-model eval (needs ANTHROPIC_API_KEY)
+render-file <path.kql>   print a kql file with placeholders filled from env vars (validated)
 """
 from __future__ import annotations
 
@@ -94,6 +97,17 @@ def drift() -> int:
 
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else "demo"
+    if cmd == "live":
+        from . import live
+        mode = argv[argv.index("--mode") + 1] if "--mode" in argv else "cache"
+        ok, lines = live.run_live("--record" in argv) if mode == "live" else live.run_cache()
+        print("\n".join(lines))
+        return 0 if ok else 1
+    if cmd == "render-file":
+        import os
+        from .render import render_kql_file
+        print(render_kql_file(argv[2], dict(os.environ)))
+        return 0
     if cmd == "generate":
         print("wrote " + ", ".join(workflow_gen.write_all()))
         return 0

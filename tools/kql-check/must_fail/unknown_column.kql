@@ -1,0 +1,3 @@
+// env: sentinel
+// column that does not exist
+AADServicePrincipalSignInLogs | where AppDisplayName == "x"

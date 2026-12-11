@@ -1,0 +1,48 @@
+{
+  "_note": "Column lists copied from Microsoft's published table references (fetched 2026-12-11). Re-fetch and diff when a query starts failing in a real workspace.",
+  "sentinel": {
+    "AADServicePrincipalSignInLogs": {
+      "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aadserviceprincipalsigninlogs",
+      "schema": "AADTenantId:string, Agent:string, AppId:string, AppOwnerTenantId:string, AuthenticationContextClassReferences:string, AuthenticationProcessingDetails:string, _BilledSize:real, Category:string, ClientCredentialType:string, ConditionalAccessAudiences:string, ConditionalAccessPolicies:string, ConditionalAccessStatus:string, CorrelationId:string, CreatedDateTime:datetime, DurationMs:long, FederatedCredentialId:string, Id:string, Identity:string, IPAddress:string, _IsBillable:string, Level:string, Location:string, LocationDetails:string, NetworkLocationDetails:string, OperationName:string, OperationVersion:string, ResourceDisplayName:string, ResourceGroup:string, ResourceIdentity:string, ResourceOwnerTenantId:string, ResourceServicePrincipalId:string, ResultDescription:string, ResultSignature:string, ResultType:string, ServicePrincipalCredentialKeyId:string, ServicePrincipalCredentialThumbprint:string, ServicePrincipalId:string, ServicePrincipalName:string, SessionId:string, SourceSystem:string, TenantId:string, TimeGenerated:datetime, Type:string, UniqueTokenIdentifier:string, UserAgent:string, AutonomousSystemNumber:string"
+    },
+    "AADManagedIdentitySignInLogs": {
+      "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aadmanagedidentitysigninlogs",
+      "schema": "AADTenantId:string, Agent:string, AppId:string, AppOwnerTenantId:string, AuthenticationContextClassReferences:string, AuthenticationProcessingDetails:string, _BilledSize:real, Category:string, ClientCredentialType:string, ConditionalAccessAudiences:string, ConditionalAccessPolicies:string, ConditionalAccessStatus:string, CorrelationId:string, CreatedDateTime:datetime, DurationMs:long, FederatedCredentialId:string, Id:string, Identity:string, IPAddress:string, _IsBillable:string, Level:string, Location:string, LocationDetails:string, NetworkLocationDetails:string, OperationName:string, OperationVersion:string, ResourceDisplayName:string, ResourceGroup:string, ResourceIdentity:string, ResourceOwnerTenantId:string, ResourceServicePrincipalId:string, ResultDescription:string, ResultSignature:string, ResultType:string, ServicePrincipalCredentialKeyId:string, ServicePrincipalCredentialThumbprint:string, ServicePrincipalId:string, ServicePrincipalName:string, SessionId:string, SourceSystem:string, TenantId:string, TimeGenerated:datetime, Type:string, UniqueTokenIdentifier:string, UserAgent:string, ManagedServiceIdentity:string, SourceAppClientId:string"
+    },
+    "AuditLogs": {
+      "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/auditlogs",
+      "schema": "AADOperationType:string, AADTenantId:string, ActivityDateTime:datetime, ActivityDisplayName:string, AdditionalDetails:dynamic, _BilledSize:real, Category:string, CorrelationId:string, DurationMs:long, Id:string, Identity:string, InitiatedBy:dynamic, _IsBillable:string, Level:string, Location:string, LoggedByService:string, OperationName:string, OperationVersion:string, Resource:string, ResourceGroup:string, ResourceId:string, ResourceProvider:string, Result:string, ResultDescription:string, ResultReason:string, ResultSignature:string, ResultType:string, SourceSystem:string, TargetResources:dynamic, TimeGenerated:datetime, Type:string"
+    },
+    "AzureActivity": {
+      "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/azureactivity",
+      "schema": "ActivityStatus:string, ActivityStatusValue:string, ActivitySubstatus:string, ActivitySubstatusValue:string, Authorization:string, Authorization_d:dynamic, _BilledSize:real, Caller:string, CallerIpAddress:string, Category:string, CategoryValue:string, Claims:string, Claims_d:dynamic, CorrelationId:string, EventDataId:string, EventSubmissionTimestamp:datetime, Hierarchy:string, HTTPRequest:string, _IsBillable:string, Level:string, OperationId:string, OperationName:string, OperationNameValue:string, Properties:string, Properties_d:dynamic, Resource:string, ResourceGroup:string, ResourceId:string, _ResourceId:string, ResourceProvider:string, ResourceProviderValue:string, SourceSystem:string, SubscriptionId:string, _SubscriptionId:string, TenantId:string, TimeGenerated:datetime, Type:string"
+    },
+    "SecurityAlert": {
+      "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/securityalert",
+      "schema": "AlertLink:string, AlertName:string, AlertSeverity:string, AlertType:string, _BilledSize:real, CompromisedEntity:string, ConfidenceLevel:string, ConfidenceScore:real, Description:string, DisplayName:string, EndTime:datetime, Entities:string, ExtendedLinks:string, ExtendedProperties:string, _IsBillable:string, IsIncident:bool, ProcessingEndTime:datetime, ProductComponentName:string, ProductName:string, ProviderName:string, RemediationSteps:string, ResourceId:string, SourceComputerId:string, StartTime:datetime, Status:string, SubTechniques:string, SystemAlertId:string, Tactics:string, Techniques:string, TimeGenerated:datetime, Type:string, VendorName:string, VendorOriginalId:string, WorkspaceResourceGroup:string, WorkspaceSubscriptionId:string"
+    },
+    "Usage": {
+      "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/usage",
+      "schema": "AvgLatencyInSeconds:real, BatchesCapped:long, BatchesOutsideSla:long, BatchesWithinSla:long, _BilledSize:real, Computer:string, DataType:string, EndTime:datetime, IsBillable:bool, _IsBillable:string, LinkedMeterId:string, LinkedResourceUri:string, MeterId:string, Plan:string, Quantity:real, QuantityUnit:string, ResourceUri:string, Solution:string, SourceSystem:string, StartTime:datetime, TimeGenerated:datetime, TotalBatches:long, Type:string"
+    }
+  },
+  "hunting": {
+    "CloudAppEvents": {
+      "source": "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-cloudappevents-table",
+      "schema": "Timestamp:datetime, ActionType:string, Application:string, ApplicationId:int, AppInstanceId:int, AccountObjectId:string, AccountId:string, AccountDisplayName:string, IsAdminOperation:bool, DeviceType:string, OSPlatform:string, IPAddress:string, IsAnonymousProxy:bool, CountryCode:string, City:string, Isp:string, UserAgent:string, ActivityType:string, ActivityObjects:dynamic, ObjectName:string, ObjectType:string, ObjectId:string, ReportId:string, AccountType:string, IsExternalUser:bool, IsImpersonated:bool, IPTags:dynamic, IPCategory:string, UserAgentTags:dynamic, RawEventData:dynamic, AdditionalFields:dynamic, LastSeenForUser:dynamic, UncommonForUser:dynamic, AuditSource:string, SessionData:dynamic, OAuthAppId:string"
+    },
+    "GraphAPIAuditEvents": {
+      "source": "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-graphapiauditevents-table",
+      "schema": "IdentityProvider:string, ApiVersion:string, ApplicationId:string, ClientRequestId:string, OperationId:string, AccountObjectId:string, Location:string, RequestDuration:string, RequestMethod:string, Timestamp:datetime, ResponseStatusCode:string, Scopes:string, EntityType:string, ReportId:string, RequestUri:string, UniqueTokenIdentifier:string, RequestId:string, IpAddress:string, ServicePrincipalId:string, TargetWorkload:string, ResponseSize:long, TenantId:string, Type:string, SourceSystem:string, TimeGenerated:datetime"
+    }
+  },
+  "functions": {
+    "sentinel": {
+      "_GetWatchlist": {
+        "params": "(watchlistAlias:string)",
+        "returns": "datatable(SearchKey:string, ObjectId:string, Name:string)[]",
+        "source": "https://learn.microsoft.com/en-us/azure/sentinel/watchlists-queries"
+      }
+    }
+  }
+}

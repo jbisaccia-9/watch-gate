@@ -1,3 +1,4 @@
+// env: sentinel
 // Daily: find AI identities not yet on the watchlist. ADD ONLY - never delete.
 // Candidates: managed identities and service principals tagged or named as agents,
 // plus anything with an AI-service role assignment.

@@ -1,0 +1,4 @@
+// env: hunting
+// reserved word as a let name
+let latest = GraphAPIAuditEvents | take 1;
+latest

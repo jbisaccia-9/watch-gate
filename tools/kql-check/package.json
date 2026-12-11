@@ -1,0 +1,14 @@
+{
+  "name": "kql-check",
+  "version": "0.1.0",
+  "description": "Offline KQL parse + schema check using Microsoft's Kusto parser",
+  "scripts": {
+    "check": "node check.js ../../kql",
+    "must-fail": "node check.js --must-fail must_fail"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@kusto/language-service-next": "12.4.1"
+  },
+  "private": true
+}

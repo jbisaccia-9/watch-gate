@@ -1,0 +1,3 @@
+// env: hunting
+// wrong table casing (table names are case-sensitive)
+GraphApiAuditEvents | take 1
