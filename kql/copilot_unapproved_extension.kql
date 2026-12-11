@@ -1,0 +1,25 @@
+// env: sentinel
+// Copilot used a plugin, connector or agent that isn't on the approved list. HIGH.
+// One finding per extension (not per user), with how many users touched it; the
+// assistant can list who, behind the same owner checks as everything else.
+// MCP servers have no field of their own in the audit record: they reach Copilot as an
+// agent or a connector, so they're covered here and by new_agent_tool.
+// Approved ids arrive base64-encoded so no list entry can change the query. Web search
+// (BingWebSearch) is handled by copilot_web_search, not here. Names are untrusted text
+// and are never returned, only ids.
+let approved_plugins = todynamic(base64_decode_tostring("{{APPROVED_COPILOT_PLUGINS_B64}}"));
+let approved_agents  = todynamic(base64_decode_tostring("{{APPROVED_COPILOT_AGENTS_B64}}"));
+let interactions = CopilotActivity
+    | where TimeGenerated > ago(1h) and RecordType == "CopilotInteraction"
+    | extend D = iff(isnotnull(LLMEventData.CopilotEventData), LLMEventData.CopilotEventData, LLMEventData);
+let plugins = interactions
+    | mv-expand P = D.AISystemPlugin
+    | extend Kind = "plugin", ExtId = tostring(P.Id)
+    | where isnotempty(ExtId) and ExtId != "BingWebSearch" and ExtId !in (approved_plugins);
+let agents = interactions
+    | where isnotempty(AgentId) and AgentId !in (approved_agents)
+    | extend Kind = "agent", ExtId = AgentId;
+union plugins, agents
+| summarize Users = dcount(ActorUserId), Uses = count(), First = min(TimeGenerated) by Kind, ExtId
+| extend IncidentSeed = strcat("copilot_unapproved_", Kind, "|", ExtId, "||", format_datetime(First, "yyyy-MM-dd"))
+| project IncidentSeed, Title = strcat("Copilot used an unapproved ", Kind), Kind, ExtId, Users, Uses

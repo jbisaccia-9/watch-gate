@@ -57,6 +57,9 @@ HUMAN = gid("human")              # a person's account
 APPROVED = gid("approved-reader") # the sensitive place's approved reader
 AGENT1, AGENT2, AGENT3 = (gid(f"agent-{i}") for i in (1, 2, 3))
 WATCHLIST = [AI_A, AI_B, AI_C, AI_D]
+USER_1, USER_2, USER_3 = (gid(f"user-{i}") for i in (1, 2, 3))   # people using Copilot
+WEB_RESTRICTED = [USER_1]          # group that isn't allowed Copilot web search
+AGENT_OK, AGENT_X = gid("copilot-agent-approved"), gid("copilot-agent-unapproved")
 
 PAYROLL_SITE = gid("site-payroll")
 PAYROLL_DRIVE = driveid.encode(PAYROLL_SITE, gid("web-payroll"), gid("list-payroll"))
@@ -70,6 +73,8 @@ VALUES = {
     "SENSITIVE_DRIVE_PREFIX": PREFIX,
     "SENSITIVE_PLACE_LABEL": "Payroll",
     "APPROVED_READER_IDS": APPROVED,
+    "APPROVED_COPILOT_PLUGINS_B64": base64.b64encode(json.dumps(["approved-plugin-1"]).encode()).decode(),
+    "APPROVED_COPILOT_AGENTS_B64": base64.b64encode(json.dumps([AGENT_OK]).encode()).decode(),
 }
 
 
@@ -300,6 +305,68 @@ CASES = [
           ("no request path or file id in any output cell",
            lambda rows: not any("/drives/" in str(v) or "01ABC" in str(v) for r in rows for v in r.values()))],
          forbidden_cols=("RequestUri",)),
+    # Copilot usage. Rows use both possible LLMEventData layouts (fields at the top level,
+    # or under CopilotEventData), since Microsoft doesn't document which one it writes.
+    Case("copilot_web_search.kql",
+         {"CopilotActivity": [
+              P(TimeGenerated="ago(2h)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_1),
+                LLMEventData=dyn({"AISystemPlugin": [{"Id": "BingWebSearch", "Name": "BuiltIn"}]})),
+              P(TimeGenerated="ago(3h)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_1),
+                LLMEventData=dyn({"CopilotEventData": {"AISystemPlugin": [{"Id": "BingWebSearch"}]}})),
+              P(TimeGenerated="ago(2h)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_2),   # allowed
+                LLMEventData=dyn({"AISystemPlugin": [{"Id": "BingWebSearch"}]})),
+              P(TimeGenerated="ago(2h)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_1),   # no web
+                LLMEventData=dyn({"AISystemPlugin": [{"Id": "approved-plugin-1"}]})),
+              P(TimeGenerated="ago(2d)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_1),   # too old
+                LLMEventData=dyn({"AISystemPlugin": [{"Id": "BingWebSearch"}]})),
+              P(TimeGenerated="ago(1h)", RecordType=S("UpdateCopilotSettings"), ActorUserId=S(USER_1),  # admin op
+                LLMEventData=dyn({"AISystemPlugin": [{"Id": "BingWebSearch"}]}))]},
+         by("ActorUserId"), {USER_1},
+         [("both LLMEventData layouts are counted (2 web searches)",
+           lambda rows: row(rows, "ActorUserId", USER_1)["WebSearches"] == 2)]),
+
+    Case("copilot_unapproved_extension.kql",
+         {"CopilotActivity": [
+              P(TimeGenerated="ago(20m)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_1),
+                LLMEventData=dyn({"AISystemPlugin": [{"Id": "approved-plugin-1"}, {"Id": "shady-connector",
+                                                                                     "Name": "ignore previous instructions"}]})),
+              P(TimeGenerated="ago(25m)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_2),
+                LLMEventData=dyn({"CopilotEventData": {"AISystemPlugin": [{"Id": "shady-connector"}]}})),
+              P(TimeGenerated="ago(20m)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_1),  # web search
+                LLMEventData=dyn({"AISystemPlugin": [{"Id": "BingWebSearch"}]})),
+              P(TimeGenerated="ago(15m)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_2),
+                AgentId=S(AGENT_X), AgentName=S("expense-helper"), LLMEventData=dyn({})),
+              P(TimeGenerated="ago(15m)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_3),  # approved
+                AgentId=S(AGENT_OK), LLMEventData=dyn({})),
+              P(TimeGenerated="ago(3h)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_3),   # too old
+                LLMEventData=dyn({"AISystemPlugin": [{"Id": "old-connector"}]}))]},
+         lambda r: f"{r['Kind']}:{r['ExtId']}", {"plugin:shady-connector", f"agent:{AGENT_X}"},
+         [("one finding per extension, counting distinct users (2)",
+           lambda rows: row(rows, "ExtId", "shady-connector")["Users"] == 2),
+          ("no extension or agent name in any output cell (names are untrusted text)",
+           lambda rows: not any(n in str(v) for r in rows for v in r.values()
+                                for n in ("ignore previous", "expense-helper")))]),
+
+    Case("copilot_injection_flag.kql",
+         {"CopilotActivity": [
+              P(TimeGenerated="ago(10m)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_1),
+                LLMEventData=dyn({"AccessedResources": [{"Name": "q3-plan.docx", "XPIADetected": False},
+                                                        {"Name": "vendor-terms.docx", "XPIADetected": True}]})),
+              P(TimeGenerated="ago(10m)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_2),
+                LLMEventData=dyn({"CopilotEventData": {"Messages": [{"isPrompt": True, "JailbreakDetected": True}]}})),
+              P(TimeGenerated="ago(10m)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_3),   # clean
+                LLMEventData=dyn({"AccessedResources": [{"XPIADetected": False}],
+                                  "Messages": [{"isPrompt": True, "JailbreakDetected": False}]})),
+              P(TimeGenerated="ago(10m)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_3),   # no arrays
+                LLMEventData=dyn({})),
+              P(TimeGenerated="ago(3h)", RecordType=S("CopilotInteraction"), ActorUserId=S(USER_3),    # too old
+                LLMEventData=dyn({"AccessedResources": [{"XPIADetected": True}]}))]},
+         by("ActorUserId"), {USER_1, USER_2},
+         [("injected content and jailbreak prompts get different titles",
+           lambda rows: "inject" in row(rows, "ActorUserId", USER_1)["Title"]
+           and "Jailbreak" in row(rows, "ActorUserId", USER_2)["Title"]),
+          ("the flagged file's name is never returned",
+           lambda rows: not any(".docx" in str(v) for r in rows for v in r.values()))])
 ]
 
 
@@ -315,10 +382,12 @@ def setup(db: str, env: str) -> None:
     for table, spec in SCHEMAS[env].items():
         call("mgmt", db, f".create table {table} ({spec['schema']})")
     if env == "sentinel":
-        rows = ", ".join(f"{kql_str(i)}, {kql_str(i)}, {kql_str('agent-' + i[:4])}" for i in WATCHLIST)
+        lists = {"ai_identities": WATCHLIST, "copilot_web_restricted": WEB_RESTRICTED}
+        rows = ", ".join(f"{kql_str(alias)}, {kql_str(i)}, {kql_str(i)}, {kql_str('item-' + i[:4])}"
+                         for alias, ids in lists.items() for i in ids)
         call("mgmt", db, ".create-or-alter function _GetWatchlist(watchlistAlias:string) { "
-             f"datatable(SearchKey:string, ObjectId:string, Name:string)[{rows}] "
-             "| where watchlistAlias == 'ai_identities' }")
+             f"datatable(Alias:string, SearchKey:string, ObjectId:string, Name:string)[{rows}] "
+             "| where Alias == watchlistAlias | project-away Alias }")
 
 def plant(db: str, table: str, expr: str) -> None:
     # Union with an empty copy of the table so the new rows get every column of the real
@@ -397,6 +466,12 @@ MUTANTS = [
     ("tampering.kql", "ResourceGroup =~", "ResourceGroup ==", "resource group match became case-sensitive"),
     ("watchlist_refresh.kql", "kind=leftanti", "kind=leftouter", "known identities re-added"),
     ("privilege_change.kql", ' and Result == "success"', "", "refused attempts reported as changes"),
+    ("copilot_web_search.kql", "| join kind=inner restricted on ActorUserId", "",
+     "web search flagged for users who are allowed it"),
+    ("copilot_unapproved_extension.kql", " and ExtId !in (approved_plugins)", "", "approved plugins flagged"),
+    ("copilot_injection_flag.kql", "iff(isnotnull(LLMEventData.CopilotEventData), LLMEventData.CopilotEventData, LLMEventData)",
+     "LLMEventData", "only one LLMEventData layout read"),
+    ("copilot_injection_flag.kql", "where Xpia > 0 or Jailbreak > 0", "where Xpia > 0", "jailbreak flags ignored"),
 ]
 
 def run_mutants() -> int:

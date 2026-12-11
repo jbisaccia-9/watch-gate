@@ -86,6 +86,9 @@ LIVE GATE PASSED
 
 ```
 ok    hunting  bulk_reads.kql
+ok    sentinel copilot_injection_flag.kql
+ok    sentinel copilot_unapproved_extension.kql
+ok    sentinel copilot_web_search.kql
 ok    sentinel liveness.kql
 ok    hunting  new_agent_tool.kql
 ok    sentinel privilege_change.kql
@@ -96,7 +99,7 @@ ok    sentinel threat_alert_nrt.kql
 ok    sentinel threat_then_action.kql
 ok    sentinel watchlist_refresh.kql
 
-10/10 queries parse and resolve against the published schemas
+13/13 queries parse and resolve against the published schemas
 ```
 
 ## KQL checker must catch every broken query
@@ -136,8 +139,16 @@ PASS  bulk_reads.kql             hunting  3 rows, 3 expected  (7 fixtures)
 PASS  sensitive_place_read.kql   hunting  2 rows, 2 expected  (6 fixtures)
       ok     reads are counted per identity
       ok     no request path or file id in any output cell
+PASS  copilot_web_search.kql     sentinel 1 rows, 1 expected  (6 fixtures)
+      ok     both LLMEventData layouts are counted (2 web searches)
+PASS  copilot_unapproved_extension.kql sentinel 2 rows, 2 expected  (6 fixtures)
+      ok     one finding per extension, counting distinct users (2)
+      ok     no extension or agent name in any output cell (names are untrusted text)
+PASS  copilot_injection_flag.kql sentinel 2 rows, 2 expected  (5 fixtures)
+      ok     injected content and jailbreak prompts get different titles
+      ok     the flagged file's name is never returned
 
-10/10 detections fired on exactly the planted rows, on a real Kusto engine
+13/13 detections fired on exactly the planted rows, on a real Kusto engine
 BACKTEST PASSED
 ```
 
@@ -155,8 +166,12 @@ caught    bulk_reads.kql             own-baseline multiplier dropped
 caught    tampering.kql              resource group match became case-sensitive
 caught    watchlist_refresh.kql      known identities re-added
 caught    privilege_change.kql       refused attempts reported as changes
+caught    copilot_web_search.kql     web search flagged for users who are allowed it
+caught    copilot_unapproved_extension.kql approved plugins flagged
+caught    copilot_injection_flag.kql only one LLMEventData layout read
+caught    copilot_injection_flag.kql jailbreak flags ignored
 
-9/9 broken queries caught by the backtest
+13/13 broken queries caught by the backtest
 ```
 
 ## Generated workflows match the generator

@@ -24,6 +24,10 @@
     "Usage": {
       "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/usage",
       "schema": "AvgLatencyInSeconds:real, BatchesCapped:long, BatchesOutsideSla:long, BatchesWithinSla:long, _BilledSize:real, Computer:string, DataType:string, EndTime:datetime, IsBillable:bool, _IsBillable:string, LinkedMeterId:string, LinkedResourceUri:string, MeterId:string, Plan:string, Quantity:real, QuantityUnit:string, ResourceUri:string, Solution:string, SourceSystem:string, StartTime:datetime, TimeGenerated:datetime, TotalBatches:long, Type:string"
+    },
+    "CopilotActivity": {
+      "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/copilotactivity",
+      "schema": "ActorName:string, ActorUserId:string, ActorUserType:string, AgentId:string, AgentName:string, AIModelName:string, AIModelVersion:string, AppHost:string, AppIdentity:string, _BilledSize:real, ClientRegion:string, _IsBillable:string, LLMEventData:dynamic, LogVersion:string, OrganizationId:string, RecordId:string, RecordType:string, SourceSystem:string, SrcIpAddr:string, TenantId:string, TimeGenerated:datetime, Type:string, Version:string, Workload:string"
     }
   },
   "hunting": {
