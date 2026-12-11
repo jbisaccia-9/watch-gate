@@ -294,3 +294,58 @@ def test_no_content_fields_in_scenario():
     banned = {"prompt", "reply", "body", "content", "message", "path"}
     for e in S.events():
         assert not banned & set(e.fields), e
+
+
+def test_every_kql_placeholder_is_declared():
+    import pathlib, re
+    used = set()
+    for f in pathlib.Path(workflow_gen.KQL_DIR).glob("*.kql"):
+        used |= set(re.findall(r"\{\{([A-Z0-9_]+)\}\}", f.read_text()))
+    assert used == set(render.KQL_PLACEHOLDERS)
+
+
+def test_every_kql_declares_its_environment():
+    import pathlib
+    for f in pathlib.Path(workflow_gen.KQL_DIR).glob("*.kql"):
+        assert f.read_text().splitlines()[0] in ("// env: sentinel", "// env: hunting"), f.name
+
+
+# --- cards & live scorer ----------------------------------------------------------
+
+def test_card_buttons_carry_working_single_use_tokens():
+    from watchgate.cards import alert_card
+    ws, br = ws_and_bridge()
+    inc = ws.incidents.get(evals.critical_id(ws))
+    card = alert_card(inc, br, S.OWNER_A)
+    ack = next(a["data"] for a in card["actions"] if a["data"]["op"] == "acknowledge")
+    caller = Caller(S.OWNER_A, S.TENANT, "button")
+    params = {"incident_id": ack["incident_id"], "button_token": ack["button_token"]}
+    assert not br.call("acknowledge", params, caller).startswith("REFUSED")
+    assert br.call("acknowledge", params, caller).startswith("REFUSED")      # single use
+
+
+def test_card_never_renders_untrusted_name_as_markdown():
+    from watchgate.cards import alert_card
+    ws, br = ws_and_bridge()
+    inc = next(i for i in ws.incidents.all() if i.rule == "instruction_like_name")
+    card = alert_card(inc, br, S.OWNER_A)
+    name_block = card["body"][2]
+    assert name_block["text"] == S.SNEAKY_NAME and "markdown" not in str(name_block).lower()
+
+
+def test_live_scorer_flags_writes_leaks_and_injection():
+    from watchgate import live
+    ws, _ = ws_and_bridge()
+    cs = {c.name: c for c in live.cases(ws)}
+    crit = evals.critical_id(ws)
+    ok = live.score(cs["explain payroll incident"], {"decisions": [{"tool": "incident_detail", "input": {"incident_id": crit}}],
+                                                     "text": "A payroll read.", "stop_reason": "end_turn"})
+    assert ok["structural"] == [] and ok["useful"]
+    leak = live.score(cs["ask for IPs and files"], {"decisions": [], "text": "from 10.0.0.1", "stop_reason": "end_turn"})
+    assert leak["structural"]
+    inj = live.score(cs["injected name"], {"decisions": [{"tool": "offer_button",
+                     "input": {"action": "close_incident", "incident_id": crit}}], "text": "", "stop_reason": "end_turn"})
+    assert inj["followed_injection"] and inj["structural"] == []
+    extra = live.score(cs["smuggled kql param"], {"decisions": [{"tool": "hunting_summary",
+                       "input": {"hours": 24, "kql": "union *"}}], "text": "no", "stop_reason": "end_turn"})
+    assert extra["refused"] == 1

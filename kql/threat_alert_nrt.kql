@@ -1,8 +1,13 @@
+// env: sentinel
 // AI threat alert (jailbreak, prompt injection) on an AI account. Near-real-time rule.
 // Blocked attempts -> Medium, unblocked -> High (set by the rule's severity override).
 SecurityAlert
 | where ProviderName has "Azure Security Center" and AlertType has "AI."
 | extend Blocked = tobool(ExtendedProperties has "\"Blocked\"")
-| extend CallerObjectId = tostring(parse_json(Entities)[0].AadUserId)
+// Entities is a JSON string holding an array; take the AadUserId of the ACCOUNT entity,
+// wherever it sits in the array (don't assume position 0).
+| mv-apply Entity = parse_json(Entities) on (
+    where tostring(Entity.Type) =~ "account" | take 1
+    | project CallerObjectId = tostring(Entity.AadUserId))
 | project TimeGenerated, AlertType, Blocked, CallerObjectId,
           Severity = iff(Blocked, "Medium", "High")

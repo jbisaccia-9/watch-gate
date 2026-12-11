@@ -1,0 +1,3 @@
+// env: sentinel
+// string column compared with a number
+AADServicePrincipalSignInLogs | where ResultType > 5 and DurationMs == "slow"

@@ -103,7 +103,7 @@
             "type": "ManagedServiceIdentity"
           },
           "body": {
-            "Query": "// Advanced hunting: a low-code agent gained a tool, action or connector. HIGH.\n// Read where it lives (CloudAppEvents) instead of ingesting the whole audit stream.\n// Returns: incident id seed, title.\nCloudAppEvents\n| where Timestamp > ago(2h)\n| where ActionType in (\"BotComponentCreated\", \"BotComponentUpdated\", \"ConnectionReferenceCreated\")\n| extend AgentId = tostring(RawEventData.BotId), Tool = tostring(RawEventData.ComponentName)\n| summarize FirstSeen = min(Timestamp) by AgentId, Tool\n| extend IncidentSeed = strcat(\"new_agent_tool|\", AgentId, \"|\", Tool, \"|\", format_datetime(FirstSeen, \"yyyy-MM-dd\"))\n| project IncidentSeed, Title = \"Agent gained a new tool or connector\", AgentId, FirstSeen\n"
+            "Query": "// env: hunting\n// Advanced hunting: a low-code agent gained a tool, action or connector. HIGH.\n// Read where it lives (CloudAppEvents) instead of ingesting the whole audit stream.\n// Returns: incident id seed, title.\nCloudAppEvents\n| where Timestamp > ago(2h)\n| where ActionType in (\"BotComponentCreated\", \"BotComponentUpdated\", \"ConnectionReferenceCreated\")\n| extend AgentId = tostring(RawEventData.BotId), Tool = tostring(RawEventData.ComponentName)\n| summarize FirstSeen = min(Timestamp) by AgentId, Tool\n| extend IncidentSeed = strcat(\"new_agent_tool|\", AgentId, \"|\", Tool, \"|\", format_datetime(FirstSeen, \"yyyy-MM-dd\"))\n| project IncidentSeed, Title = \"Agent gained a new tool or connector\", AgentId, FirstSeen\n"
           },
           "method": "POST",
           "uri": "@{parameters('queryEndpoint')}"

@@ -1,0 +1,4 @@
+// env: hunting
+// lesson 5: advanced hunting cannot see SIEM watchlists
+let ai = _GetWatchlist("ai_identities") | project SearchKey;
+GraphAPIAuditEvents | where ServicePrincipalId in (ai)

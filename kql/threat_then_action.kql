@@ -1,10 +1,13 @@
+// env: sentinel
 // CRITICAL: an UNBLOCKED AI threat alert, then the same identity makes a directory change,
 // a resource change, or gets a token for another service within one hour.
 // Join key: the caller's object id from the alert's account entity.
 let window = 1h;
 let threats = SecurityAlert
     | where TimeGenerated > ago(2h) and AlertType has "AI." and not(ExtendedProperties has "\"Blocked\"")
-    | extend CallerObjectId = tostring(parse_json(Entities)[0].AadUserId)
+    | mv-apply Entity = parse_json(Entities) on (
+        where tostring(Entity.Type) =~ "account" | take 1
+        | project CallerObjectId = tostring(Entity.AadUserId))
     | project AlertTime = TimeGenerated, CallerObjectId;
 let actions = union
     (AuditLogs | project ActionTime = TimeGenerated, CallerObjectId = tostring(InitiatedBy.app.servicePrincipalId), Action = "directory_change"),

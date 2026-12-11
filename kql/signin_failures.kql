@@ -1,3 +1,4 @@
+// env: sentinel
 // Repeated sign-in failures by an AI identity (service principal or managed identity).
 // HIGH. Watchlist join keeps this to AI identities only.
 let ai = _GetWatchlist('ai_identities') | project ObjectId = tostring(SearchKey);

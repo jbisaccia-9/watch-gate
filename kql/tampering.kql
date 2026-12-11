@@ -1,3 +1,4 @@
+// env: sentinel
 // Writes or deletes on the monitor's own resource group, diagnostic settings,
 // data exports, or security plan pricing. HIGH.
 AzureActivity

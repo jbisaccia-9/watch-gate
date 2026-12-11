@@ -1,3 +1,4 @@
+// env: sentinel
 // Is the monitoring still working? Quiet tables -> LOW; ingestion >= 80% of cap -> HIGH.
 let monitored = dynamic(["AADServicePrincipalSignInLogs", "AADManagedIdentitySignInLogs", "AuditLogs",
                          "AzureActivity", "SecurityAlert"]);

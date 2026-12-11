@@ -12,22 +12,29 @@ import subprocess
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PY = str(ROOT / ".venv" / "bin" / "python")
 
+NODE_DIR = ROOT / "tools" / "kql-check"
+# (title, argv, expect_fail, cwd). argv starting with "-m" runs under the venv's python.
 COMMANDS = [
-    ("Unit tests", ["-m", "pytest", "-q"], False),
-    ("The gate: adversarial evals of the assistant boundary", ["-m", "watchgate", "gate"], False),
-    ("Generated workflows match the generator", ["-m", "watchgate", "drift"], False),
-    ("End-to-end demo over a synthetic day", ["-m", "watchgate", "demo"], False),
+    ("Unit tests", ["-m", "pytest", "-q"], False, ROOT),
+    ("The gate: adversarial evals of the assistant boundary", ["-m", "watchgate", "gate"], False, ROOT),
+    ("Live-model eval, replayed from cache/live_runs.jsonl", ["-m", "watchgate", "live", "--mode", "cache"], False, ROOT),
+    ("KQL: parse + resolve against published schemas", ["node", "check.js", "../../kql"], False, NODE_DIR),
+    ("KQL checker must catch every broken query", ["node", "check.js", "--must-fail", "must_fail"], False, NODE_DIR),
+    ("Generated workflows match the generator", ["-m", "watchgate", "drift"], False, ROOT),
+    ("End-to-end demo over a synthetic day", ["-m", "watchgate", "demo"], False, ROOT),
 ]
 
 out = [f"# Results\n",
        f"Generated {datetime.date.today()} by `scripts/make_results.py` — "
        f"every block below is captured command output, not prose.\n"]
-for title, cmd, expect_fail in COMMANDS:
-    r = subprocess.run([PY] + cmd, cwd=ROOT, capture_output=True, text=True)
+for title, cmd, expect_fail, cwd in COMMANDS:
+    full = ([PY] + cmd) if cmd[0] == "-m" else cmd
+    r = subprocess.run(full, cwd=cwd, capture_output=True, text=True)
     body = (r.stdout + r.stderr).strip()
     verdict = "expected non-zero exit" if expect_fail else "exit 0"
     status = "OK" if (r.returncode != 0) == expect_fail else "UNEXPECTED"
-    out.append(f"## {title}\n\n`{' '.join(['python'] + cmd)}` — {verdict}, {status}\n\n"
+    shown = " ".join(["python"] + cmd) if cmd[0] == "-m" else f"(cd {cwd.relative_to(ROOT) or '.'}) " + " ".join(cmd)
+    out.append(f"## {title}\n\n`{shown}` — {verdict}, {status}\n\n"
                f"```\n{body}\n```\n")
 (ROOT / "RESULTS.md").write_text("\n".join(out))
 print(f"wrote RESULTS.md ({len(COMMANDS)} sections)")

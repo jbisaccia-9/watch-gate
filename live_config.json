@@ -1,0 +1,6 @@
+{
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "runs_per_case": 5,
+  "min_usefulness": 0.9
+}

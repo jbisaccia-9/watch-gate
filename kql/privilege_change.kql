@@ -1,3 +1,4 @@
+// env: sentinel
 // Consent, permission, credential or owner change on an AI identity. HIGH.
 // Matches the TARGET by object id, never by display name (names are untrusted).
 let ai = _GetWatchlist('ai_identities') | project ObjectId = tostring(SearchKey);

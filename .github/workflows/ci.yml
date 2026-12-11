@@ -7,8 +7,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
       - run: pip install -e ".[dev]"
       - run: pytest -q
-      - run: python -m watchgate gate     # adversarial evals of the assistant boundary
-      - run: python -m watchgate drift    # committed workflows/ must match the generator
+      - run: python -m watchgate gate              # adversarial evals of the assistant boundary
+      - run: python -m watchgate live --mode cache # replay the recorded live-model run, no key
+      - run: python -m watchgate drift             # committed workflows/ must match the generator
       - run: python -m watchgate demo
+      - name: KQL parses and resolves against published schemas
+        working-directory: tools/kql-check
+        run: npm ci && npm run check && npm run must-fail

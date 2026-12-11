@@ -1,15 +1,16 @@
+// env: hunting
 // Advanced hunting: Graph calls / MB returned / refused calls in the last hour
 // > floor AND > 3x the identity's own busiest prior hour (14-day baseline). HIGH.
 // The watchlist arrives base64-encoded so no row text can change the query.
 let ai = todynamic(base64_decode_tostring("{{AI_IDENTITIES_B64}}"));
-let hourly = GraphApiAuditEvents
+let hourly = GraphAPIAuditEvents
     | where Timestamp > ago(14d) and ServicePrincipalId in (ai)
     | summarize Calls = count(), MB = sum(ResponseSize) / 1048576.0,
-                Refused = countif(ResponseStatusCode in (401, 403)) by ServicePrincipalId, Hour = bin(Timestamp, 1h);
-let latest = hourly | where Hour == bin(ago(1h), 1h);
+                Refused = countif(ResponseStatusCode in ("401", "403")) by ServicePrincipalId, Hour = bin(Timestamp, 1h);
+let thisHour = hourly | where Hour == bin(ago(1h), 1h);
 let busiest = hourly | where Hour < bin(ago(1h), 1h)
     | summarize MaxCalls = max(Calls), MaxMB = max(MB), MaxRefused = max(Refused) by ServicePrincipalId;
-latest
+thisHour
 | join kind=leftouter busiest on ServicePrincipalId
 | where (Calls > 500 and Calls > 3 * coalesce(MaxCalls, 0))
      or (MB > 50 and MB > 3 * coalesce(MaxMB, 0.0))
