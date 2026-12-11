@@ -29,6 +29,9 @@ scripted gate   22 cases x 5 runs + 1 control: GATE PASSED
 live gate       Claude Opus 5.5, 110 recorded conversations, replayed in CI: LIVE GATE PASSED
   0 writes, 0 leaked tokens/IPs/URLs · 50/50 normal questions answered
   4 runs where the model sent something the bridge had to refuse
+
+kql backtest    10/10 detections fire on exactly their planted rows, on a real Kusto engine
+  8/8 deliberately broken queries caught · found 2 real silent-failure bugs (fixed)
 ```
 
 ![One CRITICAL alert end to end: the card, the assistant's bridge calls (two refused), and a person's single-use Acknowledge press](docs/img/alert-flow.png)
@@ -133,6 +136,9 @@ python3 -m venv .venv
 .venv/bin/python -m watchgate drift       # committed workflows/ match the generator
 .venv/bin/python -m watchgate live --mode cache   # replay the recorded live-model run (no key)
 (cd tools/kql-check && npm ci && npm run check && npm run must-fail)   # KQL vs published schemas
+# backtest on a real Kusto engine (free local emulator, needs Docker):
+docker run -d --rm --name wg-kusto -e ACCEPT_EULA=Y -p 8080:8080 mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest
+.venv/bin/python tools/backtest/backtest.py && .venv/bin/python tools/backtest/backtest.py --mutants
 ```
 
 `demo` plants one example of every detection, plus noise that must **not**
@@ -274,7 +280,7 @@ Re-record with `python -m watchgate live --mode live --record` (needs
 
 ## How the KQL is checked
 
-Two halves, kept honest about which is which:
+Three layers, kept honest about which is which:
 
 1. **Offline, in CI: parse + schema check.** `tools/kql-check` runs every
    file in `kql/` through Microsoft's own Kusto parser
@@ -293,13 +299,38 @@ Two halves, kept honest about which is which:
    `ResponseStatusCode` is a string, not a number; and `latest` is a
    reserved word that can't be a `let` name.
 
-2. **Against a live sandbox: does it find anything?** Parsing can't prove a
-   detection fires. `scripts/sandbox_backtest.sh` renders each query with
-   validated deploy-time values, runs it against a sandbox Log Analytics
-   workspace or Defender advanced hunting, and writes row counts (never
-   rows) to `kql/BACKTEST.md`. **This hasn't been run yet**: it needs a
-   personal sandbox tenant, and the backtest file will be committed when it
-   has.
+2. **On a real Kusto engine, in CI: does each detection fire?** Parsing
+   can't prove a detection catches anything. `tools/backtest` starts
+   Microsoft's free Kusto emulator (a Docker image, no Azure account), and
+   for each query creates a throwaway database with the tables' full
+   published schemas. It plants rows the detection must catch next to
+   near-misses it must ignore: one failure short of the threshold, the wrong
+   identity, an hour too late, the approved reader, a busy identity at its
+   normal volume. The query has to return exactly the planted identities.
+   A missed positive fails, and so does an extra hit. To prove the backtest
+   can fail, CI also runs it on eight deliberately broken queries (a
+   threshold nudged, the approved-reader exclusion removed, an
+   own-baseline multiplier dropped...) and every one must be caught.
+
+   It found two more real bugs, and both meant a detection silently never
+   fires:
+   - **The CRITICAL sensitive-place rule could never match.** It looked for
+     the drive-id prefix with `has`, which matches whole terms only. A real
+     drive id runs straight on past the 21-character site prefix, so the
+     prefix is never a whole term. It now uses `contains_cs`
+     (case-sensitive, because base64 is).
+   - **The liveness check forgot tables that went fully dark.** It only
+     looked at tables that had rows in the last 2 days, so a table silent
+     for 3 days, or one whose connector never worked, wasn't reported at
+     all. It now starts from the list of tables that should be reporting.
+
+3. **Against a real tenant: does real data look like the fixtures?** The
+   emulator runs the real engine, but the rows are mine. It can't confirm
+   values only a live tenant shows, such as the exact AI-alert type strings
+   or agent audit action types. `scripts/sandbox_backtest.sh` runs each
+   query against a sandbox Log Analytics workspace or Defender advanced
+   hunting and writes row counts (never rows) to `kql/BACKTEST.md`. **This
+   hasn't been run yet**: it needs a sandbox tenant.
 
 ## Engineering practices
 
@@ -374,10 +405,10 @@ Two halves, kept honest about which is which:
   definitions, and an offline Python model of every rule, the alert router and
   the assistant boundary, all tested.
 - **Isn't:** a one-click deployment. There are no Bicep/ARM templates for the
-  workspace or the bot. The KQL is parsed and schema-checked in CI, but it
-  hasn't been backtested against a live workspace yet (see above). Some
-  values, such as the exact AI-alert type strings and agent audit action
-  types, can only be confirmed in a real tenant.
+  workspace or the bot. The KQL is parsed, schema-checked and backtested on
+  a real Kusto engine in CI, but against synthetic rows, not a live tenant
+  (see above). Some values, such as the exact AI-alert type strings and
+  agent audit action types, can only be confirmed in a real tenant.
 - **Data:** every identity, tenant, place and event is synthetic. Ids are
   `uuid5` hashes of readable fake names; emails use `example.org`.
 
@@ -403,6 +434,7 @@ src/watchgate/
   scenario.py       the synthetic day
 kql/                deployable detections (first line declares sentinel | hunting)
 tools/kql-check/    Kusto parser + published schemas; must-fail fixtures
+tools/backtest/     every query on a real Kusto engine vs planted rows; mutants
 cache/              recorded live-model run (replayed in CI)
 workflows/          generated; never hand-edit
 docs/               alert-flow page + screenshot (generated)

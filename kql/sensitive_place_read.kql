@@ -7,7 +7,10 @@ let place_label  = "{{SENSITIVE_PLACE_LABEL}}";
 let approved     = split("{{APPROVED_READER_IDS}}", ",");
 GraphAPIAuditEvents
 | where Timestamp > ago(2h)
-| where RequestUri has strcat("/drives/", place_prefix)
+// contains_cs, not has: `has` matches whole terms, and a real drive id runs straight on
+// past the 21-char prefix, so `has` never matched (found by the backtest). Case-sensitive
+// because base64 is.
+| where RequestUri contains_cs strcat("/drives/", place_prefix)
 | extend Reader = coalesce(ServicePrincipalId, AccountObjectId)
 | where Reader !in (approved)
 | summarize Reads = count(), FirstRead = min(Timestamp) by Reader

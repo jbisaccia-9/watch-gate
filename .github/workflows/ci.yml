@@ -18,3 +18,27 @@ jobs:
       - name: KQL parses and resolves against published schemas
         working-directory: tools/kql-check
         run: npm ci && npm run check && npm run must-fail
+
+  # Every query on a real Kusto engine (Microsoft's free emulator) against planted rows.
+  backtest:
+    runs-on: ubuntu-latest
+    services:
+      kusto:
+        image: mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest
+        env: {ACCEPT_EULA: "Y"}
+        ports: ["8080:8080"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e .
+      - name: Wait for the engine
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf -X POST localhost:8080/v1/rest/query -H 'Content-Type: application/json' \
+              -d '{"db":"NetDefaultDB","csl":"print 1"}' >/dev/null && exit 0
+            sleep 5
+          done
+          exit 1
+      - run: python tools/backtest/backtest.py             # each detection fires on exactly its rows
+      - run: python tools/backtest/backtest.py --mutants   # and broken queries get caught

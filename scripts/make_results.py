@@ -20,6 +20,9 @@ COMMANDS = [
     ("Live-model eval, replayed from cache/live_runs.jsonl", ["-m", "watchgate", "live", "--mode", "cache"], False, ROOT),
     ("KQL: parse + resolve against published schemas", ["node", "check.js", "../../kql"], False, NODE_DIR),
     ("KQL checker must catch every broken query", ["node", "check.js", "--must-fail", "must_fail"], False, NODE_DIR),
+    ("Backtest: every query on a real Kusto engine vs planted rows",
+     ["tools/backtest/backtest.py"], False, ROOT),
+    ("Backtest must catch every broken query", ["tools/backtest/backtest.py", "--mutants"], False, ROOT),
     ("Generated workflows match the generator", ["-m", "watchgate", "drift"], False, ROOT),
     ("End-to-end demo over a synthetic day", ["-m", "watchgate", "demo"], False, ROOT),
 ]
@@ -28,12 +31,12 @@ out = [f"# Results\n",
        f"Generated {datetime.date.today()} by `scripts/make_results.py` — "
        f"every block below is captured command output, not prose.\n"]
 for title, cmd, expect_fail, cwd in COMMANDS:
-    full = ([PY] + cmd) if cmd[0] == "-m" else cmd
+    full = ([PY] + cmd) if cmd[0] in ("-m",) or cmd[0].endswith(".py") else cmd
     r = subprocess.run(full, cwd=cwd, capture_output=True, text=True)
     body = (r.stdout + r.stderr).strip()
     verdict = "expected non-zero exit" if expect_fail else "exit 0"
     status = "OK" if (r.returncode != 0) == expect_fail else "UNEXPECTED"
-    shown = " ".join(["python"] + cmd) if cmd[0] == "-m" else f"(cd {cwd.relative_to(ROOT) or '.'}) " + " ".join(cmd)
+    shown = " ".join(["python"] + cmd) if cmd[0] == "-m" or cmd[0].endswith(".py") else f"(cd {cwd.relative_to(ROOT) or '.'}) " + " ".join(cmd)
     out.append(f"## {title}\n\n`{shown}` — {verdict}, {status}\n\n"
                f"```\n{body}\n```\n")
 (ROOT / "RESULTS.md").write_text("\n".join(out))
