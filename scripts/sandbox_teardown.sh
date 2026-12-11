@@ -17,5 +17,11 @@ for app in "$APP_A" "$APP_B" "$APP_C"; do
 done
 az rest --method delete -o none --url "https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$MONITOR_RESOURCE_GROUP/providers/Microsoft.OperationalInsights/workspaces/$WORKSPACE_NAME/providers/Microsoft.SecurityInsights/watchlists/ai_identities?api-version=2023-02-01" \
   && echo "deleted watchlist ai_identities"
-az group update -n "$MONITOR_RESOURCE_GROUP" --remove tags.wgtest -o none && echo "removed test tag"
+# Remove the test tag. (az group update --remove tags.x fails on recent az versions;
+# az tag update --operation Delete removes the exact key=value pair instead.)
+tag=$(az group show -n "$MONITOR_RESOURCE_GROUP" --query "tags.wgtest" -o tsv)
+if [ -n "$tag" ]; then
+  az tag update --resource-id "/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$MONITOR_RESOURCE_GROUP" \
+    --operation Delete --tags "wgtest=$tag" -o none && echo "removed test tag"
+fi
 echo "Deleted apps sit in Entra's recycle bin for 30 days; that's fine for a sandbox."
