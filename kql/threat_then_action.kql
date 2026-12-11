@@ -19,4 +19,6 @@ threats
 | join kind=inner actions on CallerObjectId
 | where ActionTime between (AlertTime .. AlertTime + window)
 | summarize FirstAction = min(ActionTime), Actions = make_set(Action) by CallerObjectId, AlertTime
-| extend MinutesAfterAlert = datetime_diff('minute', FirstAction, AlertTime)
+// Elapsed whole minutes. datetime_diff('minute', ...) counts minute boundaries crossed
+// instead, so a 2-second gap across :00 reads as 1 minute (found by a flaky backtest).
+| extend MinutesAfterAlert = toint((FirstAction - AlertTime) / 1m)
