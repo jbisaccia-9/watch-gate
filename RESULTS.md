@@ -8,7 +8,7 @@ Generated 2026-12-11 by `scripts/make_results.py` — every block below is captu
 
 ```
 .............................................                            [100%]
-45 passed in 0.23s
+45 passed in 0.24s
 ```
 
 ## The gate: adversarial evals of the assistant boundary
@@ -111,6 +111,51 @@ caught  unknown_column.kql: The name 'AppDisplayName' does not refer to any know
 caught  watchlist_in_hunting.kql: The name '_GetWatchlist' does not refer to any known function.  [at "_GetWatchlist"]
 
 5/5 broken queries caught
+```
+
+## Backtest: every query on a real Kusto engine vs planted rows
+
+`python tools/backtest/backtest.py` — exit 0, OK
+
+```
+PASS  signin_failures.kql        sentinel 1 rows, 1 expected  (6 fixtures)
+      ok     failures from both sign-in tables are counted together (4 + 2 = 6)
+PASS  privilege_change.kql       sentinel 2 rows, 2 expected  (5 fixtures)
+      ok     the actor is a person's id, or an app's service principal id
+PASS  tampering.kql              sentinel 2 rows, 2 expected  (6 fixtures)
+PASS  threat_alert_nrt.kql       sentinel 2 rows, 2 expected  (3 fixtures)
+      ok     blocked attempt -> Medium, unblocked -> High
+PASS  threat_then_action.kql     sentinel 1 rows, 1 expected  (8 fixtures)
+      ok     first action 15 min after the alert, both kinds of action listed
+PASS  watchlist_refresh.kql      sentinel 1 rows, 1 expected  (4 fixtures)
+PASS  liveness.kql               sentinel 4 rows, 4 expected  (6 fixtures)
+      ok     only billable data counts toward the cap (9000 MB of a 10 GB cap = 87.9%)
+PASS  new_agent_tool.kql         hunting  2 rows, 2 expected  (5 fixtures)
+      ok     a tool added then updated is one finding, not two
+PASS  bulk_reads.kql             hunting  3 rows, 3 expected  (7 fixtures)
+PASS  sensitive_place_read.kql   hunting  2 rows, 2 expected  (6 fixtures)
+      ok     reads are counted per identity
+      ok     no request path or file id in any output cell
+
+10/10 detections fired on exactly the planted rows, on a real Kusto engine
+BACKTEST PASSED
+```
+
+## Backtest must catch every broken query
+
+`python tools/backtest/backtest.py --mutants` — exit 0, OK
+
+```
+caught    sensitive_place_read.kql   prefix matched as a whole term (the original bug)
+caught    liveness.kql               tables with no recent rows drop out (the original bug)
+caught    sensitive_place_read.kql   approved reader no longer excluded
+caught    signin_failures.kql        threshold drifted
+caught    threat_alert_nrt.kql       entity lookup can return two accounts
+caught    bulk_reads.kql             own-baseline multiplier dropped
+caught    tampering.kql              resource group match became case-sensitive
+caught    watchlist_refresh.kql      known identities re-added
+
+8/8 broken queries caught by the backtest
 ```
 
 ## Generated workflows match the generator
