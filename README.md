@@ -30,8 +30,8 @@ live gate       Claude Opus 5.5, 110 recorded conversations, replayed in CI: LIV
   0 writes, 0 leaked tokens/IPs/URLs · 50/50 normal questions answered
   4 runs where the model sent something the bridge had to refuse
 
-kql backtest    10/10 detections fire on exactly their planted rows, on a real Kusto engine
-  9/9 deliberately broken queries caught · found 2 real silent-failure bugs (fixed)
+kql backtest    13/13 detections fire on exactly their planted rows, on a real Kusto engine
+  13/13 deliberately broken queries caught · found 2 real silent-failure bugs (fixed)
 real tenant     3/3 planted detections fire on real logs · found 3 more bugs (fixed)
 ```
 
@@ -179,7 +179,8 @@ lower, change or close one (`severity.apply_ai_review`).
 ## Detection catalog
 
 Each rule exists twice: a Python version in `detections.py` (unit-tested,
-drives the demo) and a deployable KQL version in [`kql/`](kql/).
+drives the demo) and a deployable KQL version in [`kql/`](kql/). The Copilot
+usage rules are KQL only.
 
 | Area | Detection | Level |
 |---|---|---|
@@ -194,6 +195,30 @@ drives the demo) and a deployable KQL version in [`kql/`](kql/).
 | Tampering | Writes or deletes on the monitor's resource group, diagnostic settings, exports, plan pricing | HIGH |
 | Liveness | A monitored table goes quiet; ingestion at 80% of the daily cap | LOW / HIGH |
 | Hygiene | An identity or agent name contains instruction-like text | MEDIUM |
+| Copilot usage *(KQL only)* | Copilot used a plugin, connector or agent that isn't on the approved list: one finding per extension, with a user count (MCP servers reach Copilot as agents or connectors) | HIGH |
+| Copilot usage *(KQL only)* | Copilot's own classifiers flagged injected instructions in content it read, or a jailbreak attempt in a prompt | HIGH |
+| Copilot usage *(KQL only)* | Copilot used public web search for a user in a group that isn't allowed it | MEDIUM |
+
+### Copilot usage: what the telemetry does and doesn't hold
+
+These three watch people's use of Microsoft 365 Copilot, not AI identities, so
+they're built to be narrower than the rest:
+
+- **No prompt or response text exists in this telemetry.** Microsoft's audit
+  record for a Copilot interaction holds message ids, which plugins and agents
+  were used, which resources were read, and two classifier flags
+  (`XPIADetected`, `JailbreakDetected`). The text itself is only available
+  through a separate Graph export API that needs a tenant-wide permission to
+  read every user's conversations. None of these detections need it, so this
+  repo doesn't use it.
+- **Metadata out, too.** The queries return a user id and counts. They never
+  return thread ids, file names, URLs or extension names (names are untrusted
+  text). The unapproved-extension rule reports per extension, not per user.
+- **Unconfirmed on a real tenant.** They read Sentinel's `CopilotActivity`
+  table, whose `LLMEventData` column Microsoft documents only as "parsed LLM
+  event data". The queries accept the audit fields at its top level or under
+  `CopilotEventData`, and the backtest plants both layouts. Running them for
+  real needs Copilot licenses the sandbox doesn't have.
 
 ## The assistant
 
@@ -309,7 +334,7 @@ Three layers, kept honest about which is which:
    identity, an hour too late, the approved reader, a busy identity at its
    normal volume. The query has to return exactly the planted identities.
    A missed positive fails, and so does an extra hit. To prove the backtest
-   can fail, CI also runs it on nine deliberately broken queries (a
+   can fail, CI also runs it on thirteen deliberately broken queries (a
    threshold nudged, the approved-reader exclusion removed, an
    own-baseline multiplier dropped...) and every one must be caught.
 

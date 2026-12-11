@@ -30,6 +30,8 @@ KQL_PLACEHOLDERS = {
     "SENSITIVE_DRIVE_PREFIX": "drive_prefix",
     "SENSITIVE_PLACE_LABEL": "label",
     "APPROVED_READER_IDS": "guid_list",
+    "APPROVED_COPILOT_PLUGINS_B64": "base64",
+    "APPROVED_COPILOT_AGENTS_B64": "base64",
 }
 _PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z0-9_]*)\}\}")
 

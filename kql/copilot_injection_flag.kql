@@ -1,0 +1,20 @@
+// env: sentinel
+// Copilot's own classifiers flagged an attack in an interaction. HIGH.
+//   XPIADetected on an accessed resource: a file or page Copilot read tried to inject
+//     instructions (the user is the likely victim, not the attacker)
+//   JailbreakDetected on a message: the prompt itself tried to break Copilot's rules
+// Returns the user id and counts only; the flagged file's name or URL is never returned.
+let flagged = CopilotActivity
+    | where TimeGenerated > ago(1h) and RecordType == "CopilotInteraction"
+    | extend D = iff(isnotnull(LLMEventData.CopilotEventData), LLMEventData.CopilotEventData, LLMEventData)
+    | mv-apply R = D.AccessedResources on (summarize Xpia = countif(tobool(R.XPIADetected)))
+    | mv-apply M = D.Messages on (summarize Jailbreak = countif(tobool(M.JailbreakDetected)))
+    | where Xpia > 0 or Jailbreak > 0;
+flagged
+| summarize Interactions = count(), XpiaFlags = sum(Xpia), JailbreakFlags = sum(Jailbreak),
+            First = min(TimeGenerated) by ActorUserId
+| extend IncidentSeed = strcat("copilot_injection|", ActorUserId, "||", format_datetime(First, "yyyy-MM-dd"))
+| project IncidentSeed,
+          Title = iff(XpiaFlags > 0, "Copilot read content that tried to inject instructions",
+                                     "Jailbreak attempt in a Copilot prompt"),
+          ActorUserId, Interactions, XpiaFlags, JailbreakFlags

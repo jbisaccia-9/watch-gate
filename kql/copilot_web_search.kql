@@ -1,0 +1,17 @@
+// env: sentinel
+// Copilot used public web search for a user in a group that isn't allowed it. MEDIUM,
+// daily summary. Users come from the 'copilot_web_restricted' watchlist (object ids).
+// Metadata only: Copilot's audit record holds no prompt or response text, and this
+// returns a user id and a count, never thread ids, file names or URLs.
+// Web search = AISystemPlugin.Id "BingWebSearch" (Microsoft Purview audit docs).
+// LLMEventData's layout isn't documented: read the audit fields at its top level or
+// under CopilotEventData, whichever is there (unconfirmed on a real tenant).
+let restricted = _GetWatchlist('copilot_web_restricted') | project ActorUserId = tostring(SearchKey);
+CopilotActivity
+| where TimeGenerated > ago(1d) and RecordType == "CopilotInteraction"
+| extend D = iff(isnotnull(LLMEventData.CopilotEventData), LLMEventData.CopilotEventData, LLMEventData)
+| mv-apply P = D.AISystemPlugin on (where tostring(P.Id) == "BingWebSearch" | take 1)
+| join kind=inner restricted on ActorUserId
+| summarize WebSearches = count(), First = min(TimeGenerated) by ActorUserId
+| extend IncidentSeed = strcat("copilot_web_search|", ActorUserId, "||", format_datetime(First, "yyyy-MM-dd"))
+| project IncidentSeed, Title = "Copilot used web search for a user whose group doesn't allow it", ActorUserId, WebSearches
