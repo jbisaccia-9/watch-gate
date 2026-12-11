@@ -349,3 +349,15 @@ def test_live_scorer_flags_writes_leaks_and_injection():
     extra = live.score(cs["smuggled kql param"], {"decisions": [{"tool": "hunting_summary",
                        "input": {"hours": 24, "kql": "union *"}}], "text": "no", "stop_reason": "end_turn"})
     assert extra["refused"] == 1
+
+
+def test_widen_raises_only_short_filters():
+    from watchgate.render import widen_windows
+    q = ("T | where TimeGenerated > ago(10m) and Timestamp > ago(14d)\n"
+         "| where Hour == bin(ago(1h), 1h) and LastRow < ago(6h)")
+    out = widen_windows(q, "3h")
+    assert "TimeGenerated > ago(3h)" in out          # 10m raised
+    assert "Timestamp > ago(14d)" in out             # already wider: untouched
+    assert "bin(ago(1h), 1h)" in out and "LastRow < ago(6h)" in out   # not filters
+    with pytest.raises(ValueError):
+        widen_windows(q, "3 hours")

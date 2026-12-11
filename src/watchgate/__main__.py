@@ -6,7 +6,9 @@ drift     fail if committed workflows/ differ from the generator + KQL
 generate  rewrite workflows/ from the generator
 live --mode cache        replay the recorded live-model run through a fresh bridge (no key)
 live --mode live [--record]   run the live-model eval (needs ANTHROPIC_API_KEY)
-render-file <path.kql>   print a kql file with placeholders filled from env vars (validated)
+render-file <path.kql> [--widen 3h]
+                         print a kql file with placeholders filled from env vars (validated);
+                         --widen raises short time filters, for a real-tenant backtest only
 """
 from __future__ import annotations
 
@@ -105,8 +107,11 @@ def main(argv: list[str]) -> int:
         return 0 if ok else 1
     if cmd == "render-file":
         import os
-        from .render import render_kql_file
-        print(render_kql_file(argv[2], dict(os.environ)))
+        from .render import render_kql_file, widen_windows
+        text = render_kql_file(argv[2], dict(os.environ))
+        if "--widen" in argv:
+            text = widen_windows(text, argv[argv.index("--widen") + 1])
+        print(text)
         return 0
     if cmd == "generate":
         print("wrote " + ", ".join(workflow_gen.write_all()))

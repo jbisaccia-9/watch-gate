@@ -65,3 +65,27 @@ def render_kql_file(path: str, env: Dict[str, str]) -> str:
     """Render one kql/ file from environment variables (used by sandbox_backtest.sh)."""
     with open(path) as fh:
         return render(fh.read(), KQL_PLACEHOLDERS, env)
+
+
+# --- backtest-only: widen short time filters ------------------------------------------
+# Real logs can take 5-15 minutes to arrive, so a query that looks back 10 minutes can
+# miss activity that did happen. For a backtest run only, raise every
+# `TimeGenerated > ago(N)` / `Timestamp > ago(N)` filter shorter than `lookback` to
+# `lookback`. Other ago() uses (bin(ago(1h), 1h), thresholds like LastRow < ago(6h))
+# keep their meaning, and deployed queries are never widened.
+_WINDOW = re.compile(r"\b(TimeGenerated|Timestamp) > ago\((\d+)([mhd])\)")
+_UNIT_MIN = {"m": 1, "h": 60, "d": 1440}
+
+
+def _minutes(n: str, unit: str) -> int:
+    return int(n) * _UNIT_MIN[unit]
+
+
+def widen_windows(text: str, lookback: str) -> str:
+    m = re.fullmatch(r"(\d+)([mhd])", lookback)
+    if not m:
+        raise ValueError(f"lookback must look like 30m, 3h or 2d, got {lookback!r}")
+    floor = _minutes(*m.groups())
+    return _WINDOW.sub(
+        lambda w: w.group(0) if _minutes(w.group(2), w.group(3)) >= floor
+        else f"{w.group(1)} > ago({lookback})", text)

@@ -329,8 +329,13 @@ Three layers, kept honest about which is which:
    values only a live tenant shows, such as the exact AI-alert type strings
    or agent audit action types. `scripts/sandbox_backtest.sh` runs each
    query against a sandbox Log Analytics workspace or Defender advanced
-   hunting and writes row counts (never rows) to `kql/BACKTEST.md`. **This
-   hasn't been run yet**: it needs a sandbox tenant.
+   hunting and writes row counts (never rows) to `kql/BACKTEST.md`.
+   `scripts/sandbox_activity.sh` first makes real activity for three
+   detections (failed sign-ins, an owner added, a write on the monitor's
+   resource group), and `scripts/sandbox_teardown.sh` removes it. Both stop
+   unless you're signed in to the tenant you named as the sandbox. Short
+   look-back filters are widened for this run only, because real logs can
+   take 5-15 minutes to arrive. **This hasn't been run yet.**
 
 ## Engineering practices
 
