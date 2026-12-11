@@ -1,0 +1,15 @@
+// Is the monitoring still working? Quiet tables -> LOW; ingestion >= 80% of cap -> HIGH.
+let monitored = dynamic(["AADServicePrincipalSignInLogs", "AADManagedIdentitySignInLogs", "AuditLogs",
+                         "AzureActivity", "SecurityAlert"]);
+let quiet = union withsource = TableName *
+    | where TimeGenerated > ago(2d) and TableName in (monitored)
+    | summarize LastRow = max(TimeGenerated) by TableName
+    | where LastRow < ago(6h)
+    | project Signal = "table_quiet", Detail = TableName, Level = "LOW";
+let cap = Usage
+    | where TimeGenerated > startofday(now()) and IsBillable
+    | summarize GB = sum(Quantity) / 1024.0
+    | extend Pct = round(100.0 * GB / {{DAILY_CAP_GB}}, 1)
+    | where Pct >= 80
+    | project Signal = "ingestion_cap", Detail = tostring(Pct), Level = "HIGH";
+union quiet, cap

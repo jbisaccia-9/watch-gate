@@ -1,0 +1,142 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "actions": {
+      "Fail_if_query_failed": {
+        "inputs": {
+          "runError": {
+            "code": "QueryFailed",
+            "message": "check could not read its input"
+          },
+          "runStatus": "Failed"
+        },
+        "runAfter": {
+          "Run_query": [
+            "Failed",
+            "TimedOut"
+          ]
+        },
+        "type": "Terminate"
+      },
+      "For_each_finding": {
+        "actions": {
+          "Create_if_404": {
+            "inputs": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              },
+              "body": {
+                "properties": {
+                  "level": "HIGH",
+                  "title": "@{items()[1]}"
+                }
+              },
+              "method": "PUT",
+              "uri": "@{parameters('incidentsUri')}/@{items()[0]}"
+            },
+            "runAfter": {
+              "Get_incident": [
+                "Failed"
+              ]
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            },
+            "type": "Http"
+          },
+          "Fail_if_create_failed": {
+            "inputs": {
+              "runError": {
+                "code": "IncidentWriteFailed",
+                "message": "check could not raise its incident"
+              },
+              "runStatus": "Failed"
+            },
+            "runAfter": {
+              "Create_if_404": [
+                "Failed",
+                "TimedOut"
+              ]
+            },
+            "type": "Terminate"
+          },
+          "Get_incident": {
+            "inputs": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              },
+              "method": "GET",
+              "uri": "@{parameters('incidentsUri')}/@{items()[0]}"
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            },
+            "type": "Http"
+          }
+        },
+        "foreach": "@body('Run_query')?['tables']?[0]?['rows']",
+        "runAfter": {
+          "Run_query": [
+            "Succeeded"
+          ]
+        },
+        "runtimeConfiguration": {
+          "concurrency": {
+            "repetitions": 1
+          }
+        },
+        "type": "Foreach"
+      },
+      "Run_query": {
+        "inputs": {
+          "authentication": {
+            "type": "ManagedServiceIdentity"
+          },
+          "body": {
+            "Query": "// Advanced hunting: a low-code agent gained a tool, action or connector. HIGH.\n// Read where it lives (CloudAppEvents) instead of ingesting the whole audit stream.\n// Returns: incident id seed, title.\nCloudAppEvents\n| where Timestamp > ago(2h)\n| where ActionType in (\"BotComponentCreated\", \"BotComponentUpdated\", \"ConnectionReferenceCreated\")\n| extend AgentId = tostring(RawEventData.BotId), Tool = tostring(RawEventData.ComponentName)\n| summarize FirstSeen = min(Timestamp) by AgentId, Tool\n| extend IncidentSeed = strcat(\"new_agent_tool|\", AgentId, \"|\", Tool, \"|\", format_datetime(FirstSeen, \"yyyy-MM-dd\"))\n| project IncidentSeed, Title = \"Agent gained a new tool or connector\", AgentId, FirstSeen\n"
+          },
+          "method": "POST",
+          "uri": "@{parameters('queryEndpoint')}"
+        },
+        "runtimeConfiguration": {
+          "secureData": {
+            "properties": [
+              "inputs",
+              "outputs"
+            ]
+          }
+        },
+        "type": "Http"
+      }
+    },
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "incidentsUri": {
+        "type": "String"
+      },
+      "queryEndpoint": {
+        "type": "String"
+      }
+    },
+    "triggers": {
+      "Recurrence": {
+        "recurrence": {
+          "frequency": "Hour",
+          "interval": 1
+        },
+        "type": "Recurrence"
+      }
+    }
+  },
+  "state": "Disabled"
+}

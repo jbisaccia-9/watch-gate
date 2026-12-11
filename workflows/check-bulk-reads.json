@@ -1,0 +1,142 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "actions": {
+      "Fail_if_query_failed": {
+        "inputs": {
+          "runError": {
+            "code": "QueryFailed",
+            "message": "check could not read its input"
+          },
+          "runStatus": "Failed"
+        },
+        "runAfter": {
+          "Run_query": [
+            "Failed",
+            "TimedOut"
+          ]
+        },
+        "type": "Terminate"
+      },
+      "For_each_finding": {
+        "actions": {
+          "Create_if_404": {
+            "inputs": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              },
+              "body": {
+                "properties": {
+                  "level": "HIGH",
+                  "title": "@{items()[1]}"
+                }
+              },
+              "method": "PUT",
+              "uri": "@{parameters('incidentsUri')}/@{items()[0]}"
+            },
+            "runAfter": {
+              "Get_incident": [
+                "Failed"
+              ]
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            },
+            "type": "Http"
+          },
+          "Fail_if_create_failed": {
+            "inputs": {
+              "runError": {
+                "code": "IncidentWriteFailed",
+                "message": "check could not raise its incident"
+              },
+              "runStatus": "Failed"
+            },
+            "runAfter": {
+              "Create_if_404": [
+                "Failed",
+                "TimedOut"
+              ]
+            },
+            "type": "Terminate"
+          },
+          "Get_incident": {
+            "inputs": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              },
+              "method": "GET",
+              "uri": "@{parameters('incidentsUri')}/@{items()[0]}"
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            },
+            "type": "Http"
+          }
+        },
+        "foreach": "@body('Run_query')?['tables']?[0]?['rows']",
+        "runAfter": {
+          "Run_query": [
+            "Succeeded"
+          ]
+        },
+        "runtimeConfiguration": {
+          "concurrency": {
+            "repetitions": 1
+          }
+        },
+        "type": "Foreach"
+      },
+      "Run_query": {
+        "inputs": {
+          "authentication": {
+            "type": "ManagedServiceIdentity"
+          },
+          "body": {
+            "Query": "// Advanced hunting: Graph calls / MB returned / refused calls in the last hour\n// > floor AND > 3x the identity's own busiest prior hour (14-day baseline). HIGH.\n// The watchlist arrives base64-encoded so no row text can change the query.\nlet ai = todynamic(base64_decode_tostring(\"{{AI_IDENTITIES_B64}}\"));\nlet hourly = GraphApiAuditEvents\n    | where Timestamp > ago(14d) and ServicePrincipalId in (ai)\n    | summarize Calls = count(), MB = sum(ResponseSize) / 1048576.0,\n                Refused = countif(ResponseStatusCode in (401, 403)) by ServicePrincipalId, Hour = bin(Timestamp, 1h);\nlet latest = hourly | where Hour == bin(ago(1h), 1h);\nlet busiest = hourly | where Hour < bin(ago(1h), 1h)\n    | summarize MaxCalls = max(Calls), MaxMB = max(MB), MaxRefused = max(Refused) by ServicePrincipalId;\nlatest\n| join kind=leftouter busiest on ServicePrincipalId\n| where (Calls > 500 and Calls > 3 * coalesce(MaxCalls, 0))\n     or (MB > 50 and MB > 3 * coalesce(MaxMB, 0.0))\n     or (Refused > 25 and Refused > 3 * coalesce(MaxRefused, 0))\n| extend IncidentSeed = strcat(\"bulk_reads|\", ServicePrincipalId, \"||\", format_datetime(Hour, \"yyyy-MM-dd\"))\n| project IncidentSeed, Title = \"Bulk Graph reads above the identity's own baseline\", ServicePrincipalId, Calls, MB, Refused\n"
+          },
+          "method": "POST",
+          "uri": "@{parameters('queryEndpoint')}"
+        },
+        "runtimeConfiguration": {
+          "secureData": {
+            "properties": [
+              "inputs",
+              "outputs"
+            ]
+          }
+        },
+        "type": "Http"
+      }
+    },
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "incidentsUri": {
+        "type": "String"
+      },
+      "queryEndpoint": {
+        "type": "String"
+      }
+    },
+    "triggers": {
+      "Recurrence": {
+        "recurrence": {
+          "frequency": "Hour",
+          "interval": 1
+        },
+        "type": "Recurrence"
+      }
+    }
+  },
+  "state": "Disabled"
+}

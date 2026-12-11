@@ -1,0 +1,13 @@
+// Consent, permission, credential or owner change on an AI identity. HIGH.
+// Matches the TARGET by object id, never by display name (names are untrusted).
+let ai = _GetWatchlist('ai_identities') | project ObjectId = tostring(SearchKey);
+let ops = dynamic(["Consent to application", "Add app role assignment to service principal",
+                   "Add delegated permission grant", "Update application - Certificates and secrets management",
+                   "Add service principal credentials", "Add owner to service principal", "Add owner to application"]);
+AuditLogs
+| where TimeGenerated > ago(10m) and OperationName in (ops)
+| mv-expand Target = TargetResources
+| extend ObjectId = tostring(Target.id)
+| join kind=inner ai on ObjectId
+| project TimeGenerated, OperationName, ObjectId,
+          ActorId = coalesce(tostring(InitiatedBy.user.id), tostring(InitiatedBy.app.servicePrincipalId))

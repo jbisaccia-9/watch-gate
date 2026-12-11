@@ -1,0 +1,10 @@
+// Repeated sign-in failures by an AI identity (service principal or managed identity).
+// HIGH. Watchlist join keeps this to AI identities only.
+let ai = _GetWatchlist('ai_identities') | project ObjectId = tostring(SearchKey);
+union
+    (AADServicePrincipalSignInLogs | project TimeGenerated, ObjectId = ServicePrincipalId, ResultType),
+    (AADManagedIdentitySignInLogs | project TimeGenerated, ObjectId = ServicePrincipalId, ResultType)
+| where TimeGenerated > ago(1h) and ResultType != "0"
+| join kind=inner ai on ObjectId
+| summarize Failures = count(), First = min(TimeGenerated), Last = max(TimeGenerated) by ObjectId
+| where Failures >= 5

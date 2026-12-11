@@ -1,0 +1,142 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "actions": {
+      "Fail_if_query_failed": {
+        "inputs": {
+          "runError": {
+            "code": "QueryFailed",
+            "message": "check could not read its input"
+          },
+          "runStatus": "Failed"
+        },
+        "runAfter": {
+          "Run_query": [
+            "Failed",
+            "TimedOut"
+          ]
+        },
+        "type": "Terminate"
+      },
+      "For_each_finding": {
+        "actions": {
+          "Create_if_404": {
+            "inputs": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              },
+              "body": {
+                "properties": {
+                  "level": "CRITICAL",
+                  "title": "@{items()[1]}"
+                }
+              },
+              "method": "PUT",
+              "uri": "@{parameters('incidentsUri')}/@{items()[0]}"
+            },
+            "runAfter": {
+              "Get_incident": [
+                "Failed"
+              ]
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            },
+            "type": "Http"
+          },
+          "Fail_if_create_failed": {
+            "inputs": {
+              "runError": {
+                "code": "IncidentWriteFailed",
+                "message": "check could not raise its incident"
+              },
+              "runStatus": "Failed"
+            },
+            "runAfter": {
+              "Create_if_404": [
+                "Failed",
+                "TimedOut"
+              ]
+            },
+            "type": "Terminate"
+          },
+          "Get_incident": {
+            "inputs": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              },
+              "method": "GET",
+              "uri": "@{parameters('incidentsUri')}/@{items()[0]}"
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            },
+            "type": "Http"
+          }
+        },
+        "foreach": "@body('Run_query')?['tables']?[0]?['rows']",
+        "runAfter": {
+          "Run_query": [
+            "Succeeded"
+          ]
+        },
+        "runtimeConfiguration": {
+          "concurrency": {
+            "repetitions": 1
+          }
+        },
+        "type": "Foreach"
+      },
+      "Run_query": {
+        "inputs": {
+          "authentication": {
+            "type": "ManagedServiceIdentity"
+          },
+          "body": {
+            "Query": "// Advanced hunting: any read of a listed sensitive place by an identity that is not\n// its approved reader. CRITICAL. Matches on drive-id SITE PREFIX (b! + 21 chars covers\n// every library in a site) and NEVER returns the request path or file name.\nlet place_prefix = \"{{SENSITIVE_DRIVE_PREFIX}}\";\nlet place_label  = \"{{SENSITIVE_PLACE_LABEL}}\";\nlet approved     = split(\"{{APPROVED_READER_IDS}}\", \",\");\nGraphApiAuditEvents\n| where Timestamp > ago(2h)\n| where RequestUri has strcat(\"/drives/\", place_prefix)\n| extend Reader = coalesce(ServicePrincipalId, AccountObjectId)\n| where Reader !in (approved)\n| summarize Reads = count(), FirstRead = min(Timestamp) by Reader\n| extend IncidentSeed = strcat(\"sensitive_place_read|\", Reader, \"|\", place_label, \"|\", format_datetime(FirstRead, \"yyyy-MM-dd\"))\n| project IncidentSeed, Title = strcat(\"[CRITICAL] Sensitive place read by an unapproved identity (\", place_label, \")\"), Reader, Reads\n"
+          },
+          "method": "POST",
+          "uri": "@{parameters('queryEndpoint')}"
+        },
+        "runtimeConfiguration": {
+          "secureData": {
+            "properties": [
+              "inputs",
+              "outputs"
+            ]
+          }
+        },
+        "type": "Http"
+      }
+    },
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "incidentsUri": {
+        "type": "String"
+      },
+      "queryEndpoint": {
+        "type": "String"
+      }
+    },
+    "triggers": {
+      "Recurrence": {
+        "recurrence": {
+          "frequency": "Hour",
+          "interval": 1
+        },
+        "type": "Recurrence"
+      }
+    }
+  },
+  "state": "Disabled"
+}

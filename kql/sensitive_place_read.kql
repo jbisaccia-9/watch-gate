@@ -1,0 +1,14 @@
+// Advanced hunting: any read of a listed sensitive place by an identity that is not
+// its approved reader. CRITICAL. Matches on drive-id SITE PREFIX (b! + 21 chars covers
+// every library in a site) and NEVER returns the request path or file name.
+let place_prefix = "{{SENSITIVE_DRIVE_PREFIX}}";
+let place_label  = "{{SENSITIVE_PLACE_LABEL}}";
+let approved     = split("{{APPROVED_READER_IDS}}", ",");
+GraphApiAuditEvents
+| where Timestamp > ago(2h)
+| where RequestUri has strcat("/drives/", place_prefix)
+| extend Reader = coalesce(ServicePrincipalId, AccountObjectId)
+| where Reader !in (approved)
+| summarize Reads = count(), FirstRead = min(Timestamp) by Reader
+| extend IncidentSeed = strcat("sensitive_place_read|", Reader, "|", place_label, "|", format_datetime(FirstRead, "yyyy-MM-dd"))
+| project IncidentSeed, Title = strcat("[CRITICAL] Sensitive place read by an unapproved identity (", place_label, ")"), Reader, Reads

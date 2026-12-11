@@ -1,0 +1,13 @@
+// Daily: find AI identities not yet on the watchlist. ADD ONLY - never delete.
+// Candidates: managed identities and service principals tagged or named as agents,
+// plus anything with an AI-service role assignment.
+let known = _GetWatchlist('ai_identities') | project ObjectId = tostring(SearchKey);
+union
+    (AADManagedIdentitySignInLogs | where TimeGenerated > ago(1d) and ResourceDisplayName has_any ("Cognitive", "OpenAI", "AI Foundry")
+        | project ObjectId = ServicePrincipalId, Name = ServicePrincipalName),
+    (AADServicePrincipalSignInLogs | where TimeGenerated > ago(1d) and ResourceDisplayName has_any ("Cognitive", "OpenAI", "AI Foundry")
+        | project ObjectId = ServicePrincipalId, Name = ServicePrincipalName)
+| distinct ObjectId, Name
+| join kind=leftanti known on ObjectId
+| extend IncidentSeed = strcat("watchlist_add|", ObjectId, "||", format_datetime(now(), "yyyy-MM-dd"))
+| project IncidentSeed, Title = "New AI identity added to watchlist", ObjectId

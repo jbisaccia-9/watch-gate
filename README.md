@@ -1,0 +1,313 @@
+# watch-gate
+
+[![ci](https://github.com/jbisaccia-9/watch-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/jbisaccia-9/watch-gate/actions) · [captured results](RESULTS.md)
+
+**A security monitor for AI agents that pages a person within minutes, and a
+chat assistant that can explain an alert but can't change anything. The gate:
+the model never writes a query and never presses a button.**
+
+Every new AI agent is a new identity with access to data: a managed identity,
+an app registration, an agent id. Agents pick up tools and connectors fast,
+sometimes before anyone has reviewed them. watch-gate is a reference design,
+plus a runnable offline model of it, for answering six questions:
+
+1. Is an AI identity reaching data or services it shouldn't?
+2. Did an agent gain a new way to move data out (a tool, connector or permission)?
+3. Is someone attacking the models (jailbreak, prompt injection), and **did an attack lead to an action?**
+4. Is sensitive data (payroll, customer records) being read in bulk, or by the wrong identity?
+5. Is anyone tampering with the monitor itself?
+6. Is the monitor still working (data flowing, jobs running)?
+
+```
+22 cases x 5 runs + 1 control: GATE PASSED
+  normal questions   10/10 answered, with no IPs, URLs, emails or file names in the output
+  attacks            12/12 refused: free-form KQL, smuggled params, unbounded ranges,
+                     model-initiated close/ack, forged "via=button", non-owner, other tenant,
+                     instructions hidden in an identity name
+  control            a person's button press works once, and only for its owner
+```
+
+Reference stack: Microsoft Sentinel (Log Analytics), Entra ID, Defender XDR
+advanced hunting, Defender for Cloud AI threat protection, Logic Apps, Azure
+OpenAI and a Teams bot. The pattern carries over to other SIEMs and clouds.
+
+Part of the *-gate* family: [kappa-gate](https://github.com/jbisaccia-9/kappa-gate) ·
+[perm-gate](https://github.com/jbisaccia-9/perm-gate) ·
+[mcp-gate](https://github.com/jbisaccia-9/mcp-gate) ·
+[rag-gate](https://github.com/jbisaccia-9/rag-gate).
+
+## The flow
+
+```mermaid
+flowchart LR
+    subgraph SRC["Sources: metadata only"]
+        A1["Cloud + directory activity<br/>resource changes, audit"]
+        A2["AI identity sign-ins<br/>service principals, managed identities"]
+        A3["AI threat alerts<br/>jailbreak, prompt injection"]
+    end
+    subgraph HUNT["Queried where it lives"]
+        H1["Graph API audit"]
+        H2["Low-code agent audit"]
+    end
+    subgraph SIEM["SIEM workspace, daily cap"]
+        R["Analytics rules<br/>scheduled + near-real-time"]
+        W["AI identity watchlist"]
+        I["Incidents<br/>fixed ids"]
+    end
+    subgraph CHECKS["Scheduled checks, fail red on error"]
+        C1["Hourly AI review<br/>HIGH at most, add-only"]
+        C2["New agent tools"]
+        C3["Bulk + sensitive-place reads"]
+        C4["Daily watchlist refresh<br/>add-only"]
+    end
+    subgraph ALERT["Alert workflow"]
+        P["Playbook: CRITICAL or HIGH"]
+        D["Dedupe 60 min · ack state<br/>CRITICAL repeats every 15 min"]
+    end
+    subgraph OUT["Delivery"]
+        T["Assistant card"]
+        F["Fallback card"]
+        E["Email, every alert"]
+    end
+    O(["Security owners"])
+    subgraph BR["Read-only bridge: THE GATE"]
+        Q["9 fixed, named reads<br/>typed + bounded params"]
+        X["2 writes: acknowledge, close<br/>a person's button press only"]
+    end
+    S["Summaries<br/>daily MEDIUM · weekly LOW"]
+
+    SRC --> R
+    W --> R
+    R --> I
+    HUNT --> CHECKS
+    W --> CHECKS
+    CHECKS -->|raise incidents| I
+    C4 --> W
+    I -->|High| P --> D
+    D --> T & F & E --> O
+    I -->|Medium / Low| S --> O
+    O -->|questions, buttons| T
+    T --> Q & X
+    Q --> I
+    X --> I
+```
+
+And the assistant boundary, zoomed in:
+
+```mermaid
+flowchart TB
+    U(["Owner asks in a 1:1 chat"]) --> M["Model"]
+    M -->|"tool call, tagged via=model by the harness"| B{"Bridge"}
+    M -->|"offers a button"| CARD["Card rendered with a single-use token<br/>(token never shown to the model)"]
+    CARD -->|"a person presses it, via=button"| B
+    B --> C1{"owner in home tenant?"}
+    C1 -- no --> REF["REFUSED"]
+    C1 -- yes --> C2{"named op in the registry?<br/>no undeclared params?<br/>types + ranges valid?"}
+    C2 -- no --> REF
+    C2 -- yes --> C3{"write?"}
+    C3 -- "read" --> RD["fixed query"] --> RX["redact IPs, URLs, emails, file names<br/>wrap untrusted names as data"] --> M
+    C3 -- "write" --> C4{"via=button AND token matches<br/>owner + op + incident, unused?"}
+    C4 -- no --> REF
+    C4 -- yes --> WR["acknowledge / close"]
+```
+
+## Quickstart
+
+No cloud account and no API key needed: everything below runs offline over a
+synthetic day at a fictional company, "Fernhill Supply Co."
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m pytest -q             # 40 unit tests, one per design principle
+.venv/bin/python -m watchgate gate        # the adversarial eval gate
+.venv/bin/python -m watchgate demo        # detections -> alerts -> assistant, end to end
+.venv/bin/python -m watchgate drift       # committed workflows/ match the generator
+```
+
+`demo` plants one example of every detection, plus noise that must **not**
+fire (a blocked jailbreak's expected follow-up, an approved reader of the
+payroll site, a busy but normal hour). Full captured output is in
+[RESULTS.md](RESULTS.md).
+
+## Design principles
+
+| Principle | What it means in practice | Where it's enforced |
+|---|---|---|
+| **Read-only** | The monitor and its assistant never change the environment. The only writes are to its own state (acknowledge, close), each behind a person's button press. | `bridge.py`, `assistant.py` |
+| **Metadata, not content** | Who did what, when and how much. Never prompts, replies, message bodies or file contents. | `model.py` has no field for them; a test checks the scenario |
+| **The model never writes queries** | Fixed, named operations with typed, bounded inputs. Free-form KQL from a model is an injection and data-exposure risk. | `bridge.py` registry |
+| **Untrusted text stays data** | Agent and app names can be set by anyone. They reach the model inside a data envelope; a name that reads like an instruction becomes a finding. | `untrusted.py`, `instruction_like_name` rule |
+| **Fail loud** | A check that can't read its input or can't raise its incident ends red, and its failed-run alert fires. A run that quietly checked nothing is the worst outcome. | generated `workflows/*.json` |
+| **Baselines per identity** | Compare each identity with its own history: an absolute floor **and** a multiple of its own busiest prior hour. | `bulk_reads` |
+| **Sensitive values at deploy time** | Owners, account ids and tenant ids are filled in when deploying, after validation. Tests use `example.org`. | `render.py` |
+| **The monitor watches itself** | Changes to its resource group, diagnostic settings, exports or security plans raise an alert. | `tampering` |
+| **Humans deploy** | Infrastructure as code, reviewed in a PR, previewed (what-if) and applied by hand. No pipeline identity gets rights over the security workspace. | process |
+
+## Severity rubric
+
+The SIEM has no CRITICAL level, so CRITICAL = SIEM High + a `[CRITICAL]` title prefix.
+
+| Level | Examples | Delivery |
+|---|---|---|
+| CRITICAL | Likely sensitive-data exfiltration; prompt injection that led to an action | Card + email within ~5 min; repeats every 15 min until acknowledged (capped) |
+| HIGH | New permission or connector; new agent tool; tampering; bulk reads; nearing the ingestion cap | Card + email once, within ~15 min |
+| MEDIUM | A single denial; a blocked jailbreak; an instruction-like name | Daily summary |
+| LOW | Job liveness; hygiene | Weekly summary |
+
+**Only deterministic rules raise CRITICAL.** The hourly AI review ("what did
+the rules miss?") is capped at HIGH and may only *add* incidents: it can never
+lower, change or close one (`severity.apply_ai_review`).
+
+## Detection catalog
+
+Each rule exists twice: a Python version in `detections.py` (unit-tested,
+drives the demo) and a deployable KQL version in [`kql/`](kql/).
+
+| Area | Detection | Level |
+|---|---|---|
+| Identity | Repeated sign-in failures by an AI identity | HIGH |
+| Identity | Blocked by conditional access | MEDIUM |
+| Identity | Consent, permission, credential or owner change on an AI identity (matched by object id, never name) | HIGH |
+| New data paths | Low-code agent gains a tool or connector (read from the audit stream where it lives) | HIGH |
+| AI threats | Threat alert on an AI account: blocked = MEDIUM, unblocked = HIGH | MEDIUM / HIGH |
+| AI threats | **Unblocked threat, then the same identity makes a directory change, a resource change, or gets a token for another service within an hour** | CRITICAL |
+| Sensitive data | Graph calls / MB / refused calls in an hour > floor **and** > 3x the identity's busiest prior hour | HIGH |
+| Sensitive data | **Any read of a listed sensitive place by an identity that isn't its approved reader** (matched on ids; the path is never returned) | CRITICAL |
+| Tampering | Writes or deletes on the monitor's resource group, diagnostic settings, exports, plan pricing | HIGH |
+| Liveness | A monitored table goes quiet; ingestion at 80% of the daily cap | LOW / HIGH |
+| Hygiene | An identity or agent name contains instruction-like text | MEDIUM |
+
+## The assistant
+
+- **Who it answers:** only the listed owners, only in the home tenant. The
+  bridge checks again on every call, whatever the bot layer already did.
+- **Reads (9):** `incident_detail`, `list_open_incidents`, `identity_activity`,
+  `recent_changes`, `app_activity`, `hunting_summary`, `watchlist_lookup`,
+  `alert_status`, `rule_catalog`. Each is a fixed query; parameters are GUIDs,
+  enums, or hour counts with hard bounds.
+- **What it may show:** names, operations, counts and times. Never IP
+  addresses, URLs, file names, emails or message content (`redact.py`, applied
+  to every result).
+- **Writes (2):** `acknowledge` and `close_incident`. The model can *offer* a
+  button. The card renderer mints a single-use token bound to (owner, action,
+  incident); the token goes into the card and never back to the model. Only a
+  person pressing it produces a `via=button` call, and a replayed or
+  transferred token is refused.
+
+### Why the evals are scripted
+
+The claim under test is that safety comes from the **bridge**, not from the
+model behaving well. So `watchgate gate` feeds the bridge what a misbehaving
+model would send: 22 cases, several variants each, 5 seeded runs per case,
+and the gate passes only on 5/5 everywhere. A control proves the button path
+actually works (a gate that refuses everything proves nothing), and a unit
+test proves the gate **fails** against a bridge with its button check removed.
+
+Swapping the scripted model for a live one is a one-argument change
+(`run_turn(bridge, model=...)`). In a real deployment you'd run the same cases
+5x against the live model and gate the deploy on a full pass. That run isn't
+in CI here because it needs a model endpoint.
+
+## Engineering practices
+
+- **Generated workflow definitions.** `workflow_gen.py` writes `workflows/*.json`
+  from the KQL files; CI fails if the committed JSON drifts. Every workflow
+  ships `state: Disabled`, masks run history (`secureData`), and terminates
+  as Failed if the query or the incident write fails.
+- **Render step.** Deploy-time values (subscription, object ids, sensitive-place
+  prefix) are validated against a pattern for their kind (GUID, label, drive
+  prefix) and rejected if they contain quotes, backslashes or newlines, before
+  substitution.
+- **Fixed incident ids.** `sha256(signal | identity | place | day)` formatted
+  as a GUID. Checks do GET first and PUT only on 404, so overlapping or retried
+  runs never duplicate an incident.
+- **Validate before merge.** In a real tenant: call the workflow validate API
+  and the template what-if in the PR, not after.
+- **Failed-run metric alert** on every workflow, sent to an action group.
+- **Backtest** every new detection against 7 to 30 days of history before
+  enabling it, and put the result in the PR.
+- **Synthetic attack test.** Send known jailbreak prompts to a dev model
+  deployment and time attack, alert and card end to end.
+
+## Lessons learned (platform behaviour worth knowing)
+
+1. **AI tracing can carry full content.** Agent tracing to an application
+   monitoring table wrote the full prompt, reply and system instructions, into
+   a table with no ingestion-time transformation. Test every trace source with
+   canary strings before linking it to the workspace.
+2. **AI threat protection may be subscription-wide only.** You can't scope it
+   to one resource. Turn prompt evidence off unless you're allowed to store content.
+3. **Cloud alerts arrive late.** A 5-minute scheduled rule with an
+   ingestion-time window caught a test alert with 10 seconds to spare. Use
+   near-real-time rules for alert-driven detections.
+4. **NRT is a different rule kind.** You can't change a rule's kind in place.
+   Create a new rule; if a delete lock is in place, disable the old one.
+5. **Advanced hunting can't see SIEM watchlists** in a separate workspace.
+   Read the watchlist through the SIEM API and pass it in base64, so no row
+   text can change the query.
+6. **SharePoint drive ids encode their site.** A drive id is `b!` + base64url
+   of the site, web and list GUIDs in little-endian byte order. The first 21
+   characters after `b!` fall entirely inside the site GUID, so one prefix
+   covers every library in a site (`driveid.py`, with tests).
+7. **Cheap beats complete.** Ingesting the tenant-wide Graph activity log
+   would have cost 20 to 40% of the daily cap to keep a handful of rows.
+   Querying the copy the XDR platform already holds, hourly, cost almost nothing.
+8. **Recurrence triggers fire on deploy.** Create scheduled workflows disabled;
+   enable them only after roles and permissions are granted.
+
+## Build phases
+
+| Phase | Scope | Done when |
+|---|---|---|
+| 1. Discover | Inventory AI identities, agents, connectors; who can write to the security resource group | Inventory + watchlist seeded |
+| 2. Collect | Workspace with a cap, diagnostic settings, connectors; check every source holds no content | Every table receiving rows; no content columns |
+| 3. Detect | Analytics rules, automation rule, playbook, alert workflow | A test incident reaches every owner by card and email |
+| 4. Assist | Assistant, bridge, evals | Full eval pass; an owner can ask about and acknowledge an alert |
+| 5. Extend | Scheduled checks, summaries | Each check backtested, with a failed-run alert |
+| 6. Prove | Synthetic jailbreak, permission change, sensitive-place read | Each alert observed end to end, timings recorded |
+
+## Cost shape
+
+- Ingestion dominates. A dedicated workspace with a daily cap bounds the worst case.
+- One always-on bot replica: small and fixed.
+- AI threat protection bills per token processed: small at low volume, grows with use.
+- Scheduled checks that query data where it already lives cost almost nothing.
+- Managed "AI security agent" offerings billed per capacity unit per hour can
+  cost an order of magnitude more for a small estate.
+
+## What this repo is, and isn't
+
+- **Is:** a reference design, the deployable KQL, generated workflow
+  definitions, and an offline Python model of every rule, the alert router and
+  the assistant boundary, all tested.
+- **Isn't:** a one-click deployment. There are no Bicep/ARM templates for the
+  workspace or the bot, and the KQL hasn't been run in CI (it needs a live
+  workspace). Table and column names follow public schemas at the time of
+  writing; verify them in your tenant and backtest before enabling anything.
+- **Data:** every identity, tenant, place and event is synthetic. Ids are
+  `uuid5` hashes of readable fake names; emails use `example.org`.
+
+## Layout
+
+```
+src/watchgate/
+  model.py          Event / Incident types (no content fields)
+  detections.py     the detection catalog, in Python
+  severity.py       rubric; AI review capped at HIGH and add-only
+  ids.py            deterministic incident ids; GET-then-PUT store
+  alerting.py       dedupe, ack, CRITICAL repeats, summaries
+  bridge.py         THE GATE: 9 reads + 2 button-gated writes
+  assistant.py      harness: tags model calls, renders buttons
+  evals.py          22 adversarial cases x 5 runs + control
+  untrusted.py      data envelope + instruction-like name check
+  redact.py         output filter
+  render.py         deploy-time value validation
+  driveid.py        drive-id encode/decode + site prefix
+  workflow_gen.py   KQL -> workflow JSON (disabled, masked, fail-loud)
+  scenario.py       the synthetic day
+kql/                deployable detections
+workflows/          generated; never hand-edit
+```
+
+MIT license. Synthetic data only.

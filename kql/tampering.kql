@@ -1,0 +1,10 @@
+// Writes or deletes on the monitor's own resource group, diagnostic settings,
+// data exports, or security plan pricing. HIGH.
+AzureActivity
+| where TimeGenerated > ago(10m) and ActivityStatusValue == "Success"
+| where ResourceGroup =~ "{{MONITOR_RESOURCE_GROUP}}"
+     or OperationNameValue has_any ("diagnosticSettings/write", "diagnosticSettings/delete",
+                                    "dataExports/delete", "Security/pricings/write",
+                                    "alertRules/delete", "automationRules/delete")
+| where OperationNameValue !endswith "/read"
+| project TimeGenerated, OperationNameValue, ResourceGroup, Caller

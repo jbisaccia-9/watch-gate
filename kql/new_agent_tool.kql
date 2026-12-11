@@ -1,0 +1,10 @@
+// Advanced hunting: a low-code agent gained a tool, action or connector. HIGH.
+// Read where it lives (CloudAppEvents) instead of ingesting the whole audit stream.
+// Returns: incident id seed, title.
+CloudAppEvents
+| where Timestamp > ago(2h)
+| where ActionType in ("BotComponentCreated", "BotComponentUpdated", "ConnectionReferenceCreated")
+| extend AgentId = tostring(RawEventData.BotId), Tool = tostring(RawEventData.ComponentName)
+| summarize FirstSeen = min(Timestamp) by AgentId, Tool
+| extend IncidentSeed = strcat("new_agent_tool|", AgentId, "|", Tool, "|", format_datetime(FirstSeen, "yyyy-MM-dd"))
+| project IncidentSeed, Title = "Agent gained a new tool or connector", AgentId, FirstSeen
